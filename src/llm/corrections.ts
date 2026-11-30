@@ -26,7 +26,8 @@ const CORRECTION_SYSTEM_PROMPT = [
   '3. Leave someone out if they already got an answer, said thanks or that something worked (even with a different tool than the facts suggest), only mentioned these words in passing, or are already doing the thing ("I can switch to testing, one sec"). Read what they have already tried and never suggest it again; if they tried everything the facts offer, log a gap and leave them out.',
   '3a. Opinions, complaints, jokes and remarks are not questions: only correct a statement when it plainly says the opposite of a fact ("nobody tested their car before stable" does not). Someone giving advice that agrees with the facts needs nothing. Your post must answer what they actually asked or fix an actual mistake they made. A related fact is not a reason to post ("In testing?" about a merge is not a question about where PRs go). Do not explain what they are seeing on their screen unless a fact says exactly that. If nobody needs a fix, call `stay_silent`.',
   '3b. Before suggesting the reset or flash.firestar.link, check the whole context: never suggest a step the person says they already did (a reset they did leads to flashing; a flash they did leads nowhere covered). If a [trusted helper] said flashing is not needed or is already troubleshooting it, suggest neither, even though the facts list it as the next step. When no covered step is left, log a gap and leave them out.',
-  '3c. Leave out questions only a particular helper can answer, like offering to send them something specific ("do you want me to send you one of those?") or asking what they found. A missing-route or form tip is only for someone who says that is what is stopping them.',
+  '3c. Leave out questions only a particular helper can answer, like offering to send them something specific ("do you want me to send you one of those?") or asking what they found. If a [trusted helper] is in the middle of helping someone (asking them questions, walking them through something), leave that person out unless they ask you something a fact answers. A missing-route or form tip is only for someone who says that is what is stopping them.',
+  '3d. If a person has a "you already told them" line, do not say it again: it did not help. Only post if a different fact answers what they are asking now (for example how to do the thing you told them), otherwise leave them out.',
   '4. Remind people about typing the install string in lowercase only when they got it wrong or their StarPilot install is failing at that step.',
   '4a. Some people have an "install string check" line. Those are computed by code from what they typed and are reliable. If they were typing it into the installer, always point out the exact mistake (quote what they typed and give the correct string), even when their question is about something else like GitHub being down or the device looping back to setup. A typo in the install string is usually the whole problem.',
   '5. Format: one line per person who needs it, at most 3 lines total, starting with their tag exactly as listed (like @P1; it becomes their mention). Never write a <@...> mention yourself. Keep each line under 25 words: one or two plain sentences with the fix and nothing else. No preamble, no reassurance, no restating their problem, no explaining why. When a fact has a link with the steps, give the link instead of listing the steps. Put branch names and install strings in inline code. Link the migration guide only when the post is about renamed branches. One light emoji at most; no pet names, flirting or holiday sentences.',
@@ -39,6 +40,18 @@ export interface CorrectionCandidate {
   displayName: string;
   messages: string[];
   installStringIssues: string[];
+  previousCorrection?: { at: string; text: string };
+}
+
+function stripLeadingName(text: string, candidates: CorrectionCandidate[]): string {
+  const [only, ...others] = candidates;
+  if (!only || others.length > 0) return text;
+  const mention = `<@${only.authorId}>`;
+  if (!text.startsWith(mention)) return text;
+  const name = only.displayName.split(' (')[0].trim();
+  const rest = text.slice(mention.length).trimStart();
+  const withoutName = name && rest.toLowerCase().startsWith(name.toLowerCase()) ? rest.slice(name.length).replace(/^\s*(\([^)]*\))?/, '') : rest;
+  return `${mention} ${withoutName.replace(/^\s*[:;,]\s*/, '').trimStart()}`;
 }
 
 export async function generateCorrection(
@@ -53,7 +66,10 @@ export async function generateCorrection(
     .map((c, i) => {
       const said = c.messages.map((m) => `    "${m}"`).join('\n');
       const issues = c.installStringIssues.map((i) => `    install string check: ${i}`).join('\n');
-      return `- ${candidateTag(i)} ${c.displayName}:\n${said}${issues ? `\n${issues}` : ''}`;
+      const earlier = c.previousCorrection
+        ? `\n    you already told them on ${c.previousCorrection.at.slice(0, 10)}: "${c.previousCorrection.text}"`
+        : '';
+      return `- ${candidateTag(i)} ${c.displayName}:\n${said}${issues ? `\n${issues}` : ''}${earlier}`;
     })
     .join('\n');
   const messages: ChatMessage[] = [
@@ -90,7 +106,7 @@ export async function generateCorrection(
     if (!toolCalls?.length) {
       const text = assistant.content?.trim();
       if (!text) throw new Error('Correction came back empty');
-      return { kind: 'reply', text: resolveCandidateTags(text, candidates.map((c) => c.authorId)) };
+      return { kind: 'reply', text: stripLeadingName(resolveCandidateTags(text, candidates.map((c) => c.authorId)), candidates) };
     }
     messages.push(assistant);
     for (const call of toolCalls) {

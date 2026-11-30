@@ -38,6 +38,16 @@ describe('generateCorrection', () => {
     expect(await run()).toEqual({ kind: 'silent' });
   });
 
+  it('drops the display name the model repeats after the mention', async () => {
+    modelReturns('stop', { role: 'assistant', content: "@P1 Someone ('21 Bolt): use `stable`" });
+    expect(await run()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
+  });
+
+  it('drops stray punctuation the model leaves after the mention', async () => {
+    modelReturns('stop', { role: 'assistant', content: '@P1; use `stable`' });
+    expect(await run()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
+  });
+
   it('fills in the mention for a candidate tag', async () => {
     modelReturns('stop', { role: 'assistant', content: '@P1 use `stable`' });
     expect(await run()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });

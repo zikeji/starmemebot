@@ -15,11 +15,13 @@ import { CorrectionScheduler, type CheckEntry, type DroppedCheck, type FiredChec
 
 const log = createLogger('corrections');
 const HISTORY_FETCH_LIMIT = 30;
-const CONTEXT_LINES_BEFORE_TRIGGER = 5;
+const CONTEXT_LINES_BEFORE_TRIGGER = 12;
 const CORRECTION_POST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const REPLY_WINDOW_SLACK_MS = 5_000;
 
 const correctionPosts = createStore<true>('correction-posts', { ttl: CORRECTION_POST_TTL_MS });
+const PREVIOUS_CORRECTION_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const previousCorrections = createStore<{ at: string; text: string }>('previous-corrections', { ttl: PREVIOUS_CORRECTION_TTL_MS });
 const guildByChannel = new Map<string, string>();
 let activeClient: Client | null = null;
 
@@ -144,15 +146,16 @@ async function fireCheck(check: FiredCheck): Promise<void> {
   }
   const chatContext = [...repliedLines, ...scrolledOff, ...window.map(contextLine)].join('\n');
 
-  const candidates: CorrectionCandidate[] = check.entries.map((entry) => {
+  const candidates: CorrectionCandidate[] = await Promise.all(check.entries.map(async (entry) => {
     const own = triggers.filter((m) => m.author.id === entry.authorId);
     return {
+      previousCorrection: await previousCorrections.get(entry.authorId).catch(() => undefined),
       authorId: entry.authorId,
       displayName: own[0]?.member?.displayName ?? own[0]?.author.username ?? entry.authorId,
       messages: own.map((m) => m.content),
       installStringIssues: own.flatMap((m) => installStringIssues(m.content)),
     };
-  });
+  }));
 
   let outcome;
   try {
@@ -195,7 +198,11 @@ async function fireCheck(check: FiredCheck): Promise<void> {
     return;
   }
   scheduler.startCooldown(check.channelId);
-  for (const id of addressed) scheduler.startAuthorCooldown(id);
+  const remembered = { at: new Date().toISOString(), text: sent.content };
+  for (const id of addressed) {
+    scheduler.startAuthorCooldown(id);
+    await previousCorrections.set(id, remembered).catch((err) => log.warn({ err }, 'Failed to remember previous correction'));
+  }
   await correctionPosts.set(sent.id, true).catch((err) => log.warn({ err }, 'Failed to remember correction post'));
   log.info({ channelId: check.channelId, pinged: addressed }, 'Correction posted');
   await recordActivity(guildId, check, 'posted', sent.content, addressed);
