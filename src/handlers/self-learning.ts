@@ -21,6 +21,7 @@ import { isUserDenylisted, loadConfig } from '../config.js';
 import { formatMessageLine } from '../history.js';
 import { rewriteWithCorrection } from '../llm/corrections.js';
 import { createLogger } from '../logger.js';
+import { currentTemporaryFacts } from '../corrections/temporary-facts.js';
 import { buildExport } from '../self-learning/export.js';
 import { appendEntry, clearEntriesUpTo, readEntries } from '../self-learning/store.js';
 
@@ -144,7 +145,7 @@ export class SelfLearningCommand {
       await interaction.editReply('Nothing has been collected yet.');
       return;
     }
-    const file = new AttachmentBuilder(Buffer.from(buildExport(entries), 'utf8'), {
+    const file = new AttachmentBuilder(Buffer.from(buildExport(entries, new Date(), currentTemporaryFacts()), 'utf8'), {
       name: `rebecca-self-learning-${new Date().toISOString().slice(0, 10)}.txt`,
     });
     const isMaintainer = loadConfig().botMaintainerIds.includes(interaction.user.id);

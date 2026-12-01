@@ -1,5 +1,5 @@
 import type { Client, Message } from 'discord.js';
-import { MENTION_FACTS_PROMPT, matchesCorrectionTrigger } from '../corrections/facts.js';
+import { matchesCorrectionTrigger, mentionFactsPrompt } from '../corrections/facts.js';
 import { installStringIssues } from '../corrections/install-string.js';
 import { isCorrectionPost, startCorrectionCooldown } from '../corrections/watcher.js';
 import { getHistoryContext } from '../history.js';
@@ -39,7 +39,7 @@ export const rebeccaReply: Meme = {
         : undefined;
       const flavor = [rollBehavior(), withFacts ? seasonalAccent() : seasonalFlavor()].filter(Boolean).join('\n\n');
       const facts = withFacts
-        ? [MENTION_FACTS_PROMPT, typoPrompt, flavor && 'The mood or seasonal flavor below is a light touch on tone only (a short phrase or an emoji at most); the help comes first and the facts stay exact.']
+        ? [mentionFactsPrompt(), typoPrompt, flavor && 'The mood or seasonal flavor below is a light touch on tone only (a short phrase or an emoji at most); the help comes first and the facts stay exact.']
         : [];
       const extraPrompt = [...facts, flavor].filter(Boolean).join('\n\n') || undefined;
       const outcome = await safeGenerateSpaceReply(history, {

@@ -7,8 +7,12 @@ import './handlers/interactions.js';
 import './handlers/summarize.js';
 import './handlers/corrections.js';
 import './handlers/self-learning.js';
+import './handlers/temporary-facts.js';
+import { loadTemporaryFacts } from './corrections/temporary-facts.js';
 
 const config = loadConfig();
+
+loadTemporaryFacts().catch((err) => log.error({ err }, 'Failed to load temporary facts'));
 
 const client = new Client({
   intents: [

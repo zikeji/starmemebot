@@ -6,10 +6,11 @@ import {
   type SelfLearningEntry,
   type TrustedReplyEntry,
 } from './store.js';
+import type { TemporaryFact } from '../corrections/temporary-facts.js';
 
 const RECENT_ACTIVITY_LIMIT = 50;
 
-export function buildExport(entries: SelfLearningEntry[], now: Date = new Date()): string {
+export function buildExport(entries: SelfLearningEntry[], now: Date = new Date(), temporaryFacts: TemporaryFact[] = []): string {
   const corrections = entries.filter((e): e is AdminCorrectionEntry => e.kind === 'admin-correction');
   const feedback = entries.filter((e): e is FeedbackEntry => e.kind === 'feedback');
   const activity = entries.filter((e): e is ActivityEntry => e.kind === 'activity');
@@ -32,6 +33,9 @@ export function buildExport(entries: SelfLearningEntry[], now: Date = new Date()
     `- Admin corrections: ${corrections.length}`,
     `- Trusted replies to Rebecca: ${trustedReplies.length}`,
     `- Feedback: gap ${feedbackCount('gap')}, disputed ${feedbackCount('disputed')}, uncertain ${feedbackCount('uncertain')}`,
+    '',
+    '# Temporary facts active at export (set with /temporary-facts)',
+    ...(temporaryFacts.length === 0 ? ['(none)'] : temporaryFacts.map((f) => `- ${f.id} until ${f.expiresAt}: ${f.text}`)),
     '',
     '# Admin corrections (Correct Rebecca)',
     ...(corrections.length === 0 ? ['(none)'] : corrections.map(formatCorrection)),

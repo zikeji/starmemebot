@@ -12,6 +12,7 @@ Meme Discord bot built on discordx + discord.js v14 (same stack as starbot).
 6. **Proactive StarPilot 7.0 corrections** (opt-in via `CORRECTIONS_ENABLED`): when someone in an allowlisted channel mentions branches, installing or the repo, Rebecca waits for a human to answer first (60 s, extended by chatter, capped at 3 min), then posts one short correction pinging whoever still needs it, or stays silent. Sage/Contributor answers cancel it.
 7. **Correct Rebecca**: an admin-only message context menu that saves a correction for review and has the LLM rewrite Rebecca's message in place.
 8. **`/self-learning get`**: admin-only export of collected corrections, Rebecca's own `log_feedback` notes and correction activity as a ready-to-paste review prompt. Users in `BOT_MAINTAINER_IDS` can clear what was exported.
+9. **`/temporary-facts set | list | unset`**: admin-only short-lived facts (an outage notice, a changed link) that Rebecca uses on top of her built-in ones in corrections and replies. Each expires (default 72 hours, max 30 days) and can add keywords that make her check messages she would otherwise skip. At most 5 are active.
 
 ## Permissions
 
@@ -38,6 +39,7 @@ Environment:
 | `TRUSTED_ROLE_IDS` | Roles that never trigger corrections and cancel them by answering |
 | `BOT_MAINTAINER_IDS` | Users allowed to clear the self-learning collection |
 | `SELF_LEARNING_FILE` | Self-learning JSONL path (default `data/self-learning.jsonl`) |
+| `TEMPORARY_FACTS_FILE` | Temporary facts JSON path (default `data/temporary-facts.json`) |
 
 See `.env.example` for the rest.
 

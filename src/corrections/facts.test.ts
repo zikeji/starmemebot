@@ -20,6 +20,9 @@ describe('matchesCorrectionTrigger', () => {
     'how do I send logs for my fingerprint',
     'I tried to create a bug report but it needs a routeid',
     'https://github.com/firestar5683/StarPilot',
+    'is install.firestar.link the new one?',
+    'I typed instal.firestar.link and nothing happened',
+    'github is down again, can I still install?',
   ])('queues %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(true));
 
   it.each([
