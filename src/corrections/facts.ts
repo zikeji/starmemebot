@@ -1,4 +1,5 @@
-import { installStringIssues } from './install-string.js';
+import { installStringIssues, STABLE_INSTALL, TESTING_INSTALL } from './install-string.js';
+import { matchesTemporaryKeyword, temporaryFactsPrompt } from './temporary-facts.js';
 
 export const MIGRATION_WIKI_URL =
   'https://wiki.firestar.link/software/starpilot/#channel-names-and-the-one-time-migration';
@@ -12,11 +13,11 @@ export const STARPILOT_7_FACTS = [
   '- The stable branch is `stable` (formerly `StarPilot`). The testing branch is `testing` (formerly `Dom`).',
   '- Existing installs on the old `Dom` or `StarPilot` branch switch to the new name once on their own. That is only for people already on one of them: never mention the old names or links to someone doing a fresh install, just give the new install string.',
   '- `dev` is the maintainer\'s personal branch, not for users.',
-  '- Install strings: `starpilothq/stable` and `starpilothq/testing`. Always tell people to type it all lowercase, exactly as written.',
-  '- The GitHub repo is `StarPilotHQ/StarPilot` (it moved from `firestar5683/StarPilot`). Other people have their own forks; a link to one is not a mistake and needs no correction.',
+  `- Installing: on the comma's setup screen choose Custom Software and enter \`${STABLE_INSTALL}\` for stable or \`${TESTING_INSTALL}\` for testing. Type it all lowercase, exactly as written. Steps: [Installing StarPilot](https://wiki.firestar.link/software/starpilot/#installing-starpilot).`,
+  `- The old install strings \`starpilothq/stable\` and \`starpilothq/testing\` are replaced. Anyone still typing one, or seeing installer.comma.ai in an install error, should switch to \`${STABLE_INSTALL}\` or \`${TESTING_INSTALL}\`.`,
+  `- The code is at \`StarPilotHQ/StarPilot\` on GitHub (it moved from \`firestar5683/StarPilot\`), mirrored at https://gitlab.com/StarPilotHQ/starpilot. Both installers and Galaxy's updater on current builds try GitHub first and fall back to the mirror automatically, so installing does not depend on GitHub; the wiki fails over the same way. Other people have their own forks; a link to one is not a mistake and needs no correction.`,
   `- Pull requests are opened against the \`stable\` branch so CI can check them, but merged changes go out on \`testing\` first. This is for people asking about PRs, not for guessing which branch has a model or feature. Once a PR is open, open a ticket in <#${SUBMIT_FEEDBACK_CHANNEL_ID}> to discuss it.`,
-  '- Stuck on the boot logo or the loading screen right after installing, or an install keeps failing: try the reset first. Unplug the comma, wait 60 seconds, plug it back in and immediately tap the screen repeatedly until the reset prompt appears (comma 4: "reset & erase" then swipe; comma 3/3X: follow the Confirm prompts), then reinstall with the install string. A reset erases recordings and settings. Steps: [If You Cannot Open Settings](https://wiki.firestar.link/software/starpilot/#if-you-cannot-open-settings). The reset is only for those install and boot problems, never for dashcam mode, faults, lag or driving behavior.',
-  '- "invalid url: installer.comma.ai/starpilothq/stable" while installing: the device adds the installer.comma.ai/ part itself, so that is normal and the string they typed is fine. Retrying usually works; it is not a reason to flash.',
+  '- Stuck on the boot logo or the loading screen right after installing, or an install keeps failing (check the install string first): try the reset first. Unplug the comma, wait 60 seconds, plug it back in and immediately tap the screen repeatedly until the reset prompt appears (comma 4: "reset & erase" then swipe; comma 3/3X: follow the Confirm prompts), then reinstall with the install string. A reset erases recordings and settings. Steps: [If You Cannot Open Settings](https://wiki.firestar.link/software/starpilot/#if-you-cannot-open-settings). The reset is only for those install and boot problems, never for dashcam mode, faults, lag, update checks or driving behavior. Never bring up the reset or flashing to someone whose StarPilot already runs, even to say they will not need it.',
   '- Flashing and recovery for StarPilot: https://flash.firestar.link installs StarPilot\'s AGNOS directly and has other recovery tools. It runs in desktop Chrome or Edge with the comma connected by a USB-C data cable and the car harness cable unplugged; the page has the steps. Flashing is the last resort: suggest it only when someone asks how to flash or recover, or the reset did not get them unstuck. If flash.firestar.link itself failed for them, do not suggest it again; flash.comma.ai works too. Never correct people for having used flash.comma.ai or another flasher.',
   '- SaveMe, reset and flashing are different: SaveMe (in Galaxy\'s software menu) returns StarPilot\'s settings to default, the reset erases the device and goes back to the install screen, and flashing reinstalls the whole operating system.',
   '- Leaving StarPilot (going back to stock openpilot or another fork): flash.firestar.link handles this too. Steps: open https://flash.firestar.link, under Recovery options check "Flash AGNOS", check "Other" under StarPilot Branch, enter `commaai` as the GitHub username and `master` as the branch (or the other fork\'s username and branch), and make sure "Delete old data" and "Install commaai (master)" are both checked.',
@@ -29,6 +30,10 @@ export const STARPILOT_7_FACTS = [
   '- To switch branches in Galaxy: Tools -> System Tools -> Software & Updates -> Advanced options -> Branch. Updating to the latest build of a branch is the Update button in the same Software & Updates page.',
   `- Wiki section for all of this: [the migration guide](${MIGRATION_WIKI_URL}).`,
 ].join('\n');
+
+export function mentionFactsPrompt(): string {
+  return [MENTION_FACTS_PROMPT, temporaryFactsPrompt()].filter(Boolean).join('\n\n');
+}
 
 export const MENTION_FACTS_PROMPT = [
   STARPILOT_7_FACTS,
@@ -44,6 +49,8 @@ const TRIGGER_PATTERNS: RegExp[] = [
   /\binstall(ed|ing|s|er|ation)?\b/i,
   /\bfirestar5683\b/i,
   /\bstarpilothq\b/i,
+  /install\.firestar\.link/i,
+  /\bgit\s?(hub|lab)\b.{0,40}\b(down|outage|gone|404|hidden|offline|unavailable)\b/i,
   /\/\s*(stable|testing|dom|starpilot)\b/i,
   /\b(won'?t|wont|can'?t|cant|doesn'?t|doesnt|didn'?t|didnt|fails?|failed|failing)\b.{0,40}\b(install|download)/i,
   /\b(restarts?|starts over|loops?)\b.{0,30}\d{1,3}\s?%/i,
@@ -64,5 +71,5 @@ const OTHER_FORK_LINK = /https?:\/\/(www\.)?github\.com\/(?!firestar5683\/)\S+/g
 
 export function matchesCorrectionTrigger(rawContent: string): boolean {
   const content = rawContent.replace(OTHER_FORK_LINK, '');
-  return TRIGGER_PATTERNS.some((pattern) => pattern.test(content)) || installStringIssues(content).length > 0;
+  return TRIGGER_PATTERNS.some((pattern) => pattern.test(content)) || installStringIssues(content).length > 0 || matchesTemporaryKeyword(content);
 }

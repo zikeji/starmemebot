@@ -32,6 +32,8 @@ export interface BotConfig {
   botMaintainerIds: string[];
   /** JSONL file backing the self-learning collection. */
   selfLearningFile: string;
+  /** JSON file backing the temporary facts admins set with /temporary-facts. */
+  temporaryFactsFile: string;
 }
 
 export function loadConfig(): BotConfig {
@@ -67,6 +69,7 @@ export function loadConfig(): BotConfig {
     trustedRoleIds: parseIdList(process.env.TRUSTED_ROLE_IDS),
     botMaintainerIds: parseIdList(process.env.BOT_MAINTAINER_IDS),
     selfLearningFile: process.env.SELF_LEARNING_FILE || 'data/self-learning.jsonl',
+    temporaryFactsFile: process.env.TEMPORARY_FACTS_FILE || 'data/temporary-facts.json',
   };
 }
 
