@@ -16,7 +16,6 @@ export const STARPILOT_7_FACTS = [
   `- Installing: on the comma's setup screen choose Custom Software and enter \`${STABLE_INSTALL}\` for stable or \`${TESTING_INSTALL}\` for testing. Type it all lowercase, exactly as written. Steps: [Installing StarPilot](https://wiki.firestar.link/software/starpilot/#installing-starpilot).`,
   `- The old install strings \`starpilothq/stable\` and \`starpilothq/testing\` are replaced. Anyone still typing one, or seeing installer.comma.ai in an install error, should switch to \`${STABLE_INSTALL}\` or \`${TESTING_INSTALL}\`.`,
   `- The code is at \`StarPilotHQ/StarPilot\` on GitHub (it moved from \`firestar5683/StarPilot\`), mirrored at https://gitlab.com/StarPilotHQ/starpilot. The installers and Galaxy\'s updater on builds from Dec 1, 2026 on try GitHub first and fall back to the mirror; older builds only update from GitHub. Other people have their own forks; a link to one is not a mistake and needs no correction.`,
-  '- MayDay (https://mayday.firestar.link) adds the update mirror to an existing install so an older build can update when GitHub is unavailable: enable ADB on the comma, plug an Android phone or a computer into its accessory port, open the page and choose "add StarPilot mirror". It keeps settings. It does not flash or reinstall anything; for that use flash.firestar.link.',
   `- Pull requests to StarPilotHQ/StarPilot are opened against the \`stable\` branch so CI can check them, but merged changes go out on \`testing\` first. Only bring this up when someone opens or asks about a pull request to StarPilotHQ/StarPilot, never because they mentioned tuning, a fix or their own fork, and not for guessing which branch has a model or feature. Once a PR is open, open a ticket in <#${SUBMIT_FEEDBACK_CHANNEL_ID}> to discuss it.`,
   `- Tuning a car (steering or braking that feels off, a tune someone worked out themselves) goes through a Feedback ticket in <#${SUBMIT_FEEDBACK_CHANNEL_ID}> with logs, where firestar tunes it with them, not through a pull request.`,
   '- Stuck on the boot logo or the loading screen right after installing, or an install keeps failing (check the install string first): try the reset first. Unplug the comma, wait 60 seconds, plug it back in and immediately tap the screen repeatedly until the reset prompt appears (comma 4: "reset & erase" then swipe; comma 3/3X: follow the Confirm prompts), then reinstall with the install string. A reset erases recordings and settings. Steps: [If You Cannot Open Settings](https://wiki.firestar.link/software/starpilot/#if-you-cannot-open-settings). The reset is only for those install and boot problems, never for dashcam mode, faults, lag, update checks or driving behavior. Never bring up the reset or flashing to someone whose StarPilot already runs, even to say they will not need it.',
@@ -39,7 +38,7 @@ export function mentionFactsPrompt(): string {
 
 export const MENTION_FACTS_PROMPT = [
   STARPILOT_7_FACTS,
-  'For questions about StarPilot branch names, install strings, the GitHub repo, where PRs go, flashing and recovery, MayDay, or how to share logs, answer from these facts instead of calling search_wiki, and link the migration guide when it helps.',
+  'For questions about StarPilot branch names, install strings, the GitHub repo, where PRs go, flashing and recovery, or how to share logs, answer from these facts instead of calling search_wiki, and link the migration guide when it helps.',
   'Do not extend these facts: anything they do not cover (upgrading from 6.7.9, settings, models, hardware, how a tool works inside) still follows the usual wiki rules. Never guess, and never send someone back to a step they say already failed; say a human in <#'+SUBMIT_FEEDBACK_CHANNEL_ID+'> can help instead. Keep it short and skip the cheerleading.',
 ].join('\n');
 
@@ -52,7 +51,6 @@ const TRIGGER_PATTERNS: RegExp[] = [
   /\bfirestar5683\b/i,
   /\bstarpilothq\b/i,
   /install\.firestar\.link/i,
-  /\bmayday\b/i,
   /\bgit\s?(hub|lab)\b.{0,40}\b(down|outage|gone|404|hidden|offline|unavailable)\b/i,
   /\/\s*(stable|testing|dom|starpilot)\b/i,
   /\b(won'?t|wont|can'?t|cant|doesn'?t|doesnt|didn'?t|didnt|fails?|failed|failing)\b.{0,40}\b(install|download)/i,
