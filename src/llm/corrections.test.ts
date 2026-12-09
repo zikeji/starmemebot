@@ -40,7 +40,8 @@ describe('generateCorrection', () => {
 
   it('drops the display name the model repeats after the mention', async () => {
     modelReturns('stop', { role: 'assistant', content: "@P1 Someone ('21 Bolt): use `stable`" });
-    expect(await run()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
+    const taggedRun = () => generateCorrection({} as Client, anchor, 'context', [{ ...candidate, displayName: "Someone ('21 Bolt)" }]);
+    expect(await taggedRun()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
   });
 
   it('drops stray punctuation the model leaves after the mention', async () => {
@@ -49,9 +50,9 @@ describe('generateCorrection', () => {
   });
 
   it('strips echoed names on every line of a multi-person post', async () => {
-    modelReturns('stop', { role: 'assistant', content: '@P1 Someone: use `stable`\n@P2 Bob: stay_silent' });
+    modelReturns('stop', { role: 'assistant', content: '@P1 Someone: use `stable`\n@P2 Bob: use `testing`' });
     const twoRun = () => generateCorrection({} as Client, anchor, 'context', [candidate, { ...candidate, authorId: '43', displayName: 'Bob' }]);
-    expect(await twoRun()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
+    expect(await twoRun()).toEqual({ kind: 'reply', text: '<@42> use `stable`\n<@43> use `testing`' });
   });
 
   it('keeps a sentence whose first word is also in the name', async () => {

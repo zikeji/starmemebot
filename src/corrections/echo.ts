@@ -1,6 +1,6 @@
-const NAME_END = /^(?:\s*\([^)]*\))?(?:\s*[:;,]|\s*[.!-](?=\s|$)|\s*$)/;
-const ONE_WORD_NAME_END = /^(?:\s*\([^)]*\))?\s*[:;]/;
-const SILENT_LINE = /^\s*(?:[^\s:]+:)?\s*stay_silent(?:\(\s*\))?\W*$/i;
+const NAME_END = /^\s*[:;]/;
+const TAGGED_NAME_END = /^(?:\s*\([^)]*\))?\s*[:;]/;
+const SILENT_LINE = /^\s*(?:[^:\n]{1,40}:)?\s*_?stay_silent_?(?:\(\s*(?:\{\s*\})?\s*\))?[^\p{L}\p{N}]*$/iu;
 const TAG = /@P\d+|<@!?\d+>/g;
 
 function escapeRegExp(text: string): string {
@@ -12,13 +12,14 @@ function namePattern(name: string): string {
 }
 
 export function dropEchoedName(text: string, displayName: string): string {
-  const base = displayName.split('(')[0].trim();
-  const names = [...new Set([displayName.trim(), base])].filter(Boolean);
-  for (const name of names) {
+  const full = displayName.trim();
+  const base = full.split('(')[0].trim();
+  const candidates: Array<[string, RegExp]> = [[full, NAME_END]];
+  if (base && base !== full) candidates.push([base, TAGGED_NAME_END]);
+  for (const [name, ending] of candidates) {
     const match = new RegExp(`^${namePattern(name)}(?![\\p{L}\\p{N}])`, 'iu').exec(text);
     if (!match) continue;
-    const oneWord = !/\s/.test(name);
-    const end = (oneWord ? ONE_WORD_NAME_END : NAME_END).exec(text.slice(match[0].length));
+    const end = ending.exec(text.slice(match[0].length));
     if (!end) continue;
     const rest = text.slice(match[0].length + end[0].length).trimStart();
     return rest || text;

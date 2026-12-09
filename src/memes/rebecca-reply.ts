@@ -20,11 +20,17 @@ async function needsStarPilotFacts(message: Message): Promise<boolean> {
   return repliedToId ? isCorrectionPost(repliedToId) : false;
 }
 
-const ASKS_SOMETHING = /[?？]|^\s*(what|why|how|when|where|which|who|is|are|does|do|did|can|could|would|should)\b|\b(can|could|would|will) you\b|\bplease\b/i;
+const QUESTION_OPENER = /^\s*(?:(?:hey|wait|ok|okay|so|but|and|also|hmm|um)\b[\s,]*)?(?:what|why|how|when|where|which|who|is|isn'?t|are|aren'?t|does|doesn'?t|do|don'?t|did|didn'?t|can|can'?t|could|would|should|will|won'?t|has|have)\b/i;
+const POLITE_ASK = /\b(?:can|could|would|will) you\b|\bplease\b/i;
+
+export function looksLikeQuestion(content: string): boolean {
+  const withoutUrls = content.replace(/https?:\/\/\S+/g, ' ');
+  return /[?？]\s*$/.test(content) || /[?？]/.test(withoutUrls) || QUESTION_OPENER.test(content) || POLITE_ASK.test(content);
+}
 
 async function isMaintainerNoteOnCorrection(message: Message): Promise<boolean> {
   const repliedToId = message.reference?.messageId;
-  if (!repliedToId || ASKS_SOMETHING.test(message.content.replace(/https?:\/\/\S+/g, ''))) return false;
+  if (!repliedToId || looksLikeQuestion(message.content)) return false;
   const me = message.guild?.members.me;
   if (!me) return false;
   const mentionedOnPurpose = message.mentions.has(me, { ignoreRepliedUser: true, ignoreEveryone: true });
