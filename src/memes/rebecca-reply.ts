@@ -1,7 +1,8 @@
 import type { Client, Message } from 'discord.js';
 import { matchesCorrectionTrigger, mentionFactsPrompt } from '../corrections/facts.js';
 import { installStringIssues } from '../corrections/install-string.js';
-import { isCorrectionPost, startCorrectionCooldown } from '../corrections/watcher.js';
+import { isCorrectionPost, isTrusted, startCorrectionCooldown } from '../corrections/watcher.js';
+import { loadConfig } from '../config.js';
 import { getHistoryContext } from '../history.js';
 import { safeGenerateSpaceReply } from '../llm/rebecca.js';
 import { root as log } from '../logger.js';
@@ -19,10 +20,17 @@ async function needsStarPilotFacts(message: Message): Promise<boolean> {
   return repliedToId ? isCorrectionPost(repliedToId) : false;
 }
 
+async function isMaintainerNoteOnCorrection(message: Message): Promise<boolean> {
+  const repliedToId = message.reference?.messageId;
+  if (!repliedToId || message.content.includes('?')) return false;
+  return isTrusted(message, loadConfig().trustedRoleIds) && (await isCorrectionPost(repliedToId));
+}
+
 export const rebeccaReply: Meme = {
   name: 'rebecca-reply',
   shouldFire: (message, client) => isRebeccaSummoned(message, client),
   run: async (message: Message, client: Client) => {
+    if (await isMaintainerNoteOnCorrection(message)) return;
     const history = await getHistoryContext(message.channel).catch(() => '');
     let typing = true;
     const keepTyping = (async () => {

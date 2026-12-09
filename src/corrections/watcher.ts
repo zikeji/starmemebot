@@ -90,7 +90,7 @@ async function endWithoutPost(
   await recordActivity(guildId, check, outcome, text, []);
 }
 
-function isTrusted(message: Message, trustedRoleIds: string[]): boolean {
+export function isTrusted(message: Message, trustedRoleIds: string[]): boolean {
   return trustedRoleIds.length > 0 && Boolean(message.member?.roles.cache.some((r) => trustedRoleIds.includes(r.id)));
 }
 

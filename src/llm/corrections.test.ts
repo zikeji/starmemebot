@@ -48,6 +48,23 @@ describe('generateCorrection', () => {
     expect(await run()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
   });
 
+  it('drops a partial display name echo', async () => {
+    modelReturns('stop', { role: 'assistant', content: '@P1 Thing (23 Bolt) Since this is a StarPort issue, send the logs' });
+    const sameNameRun = () => generateCorrection({} as Client, anchor, 'context', [{ ...candidate, displayName: 'Some Thing (23 Bolt)' }]);
+    expect(await sameNameRun()).toEqual({ kind: 'reply', text: '<@42> Since this is a StarPort issue, send the logs' });
+  });
+
+  it('keeps a sentence that starts with a lowercase word from the name', async () => {
+    modelReturns('stop', { role: 'assistant', content: '@P1 install with `install.firestar.link`' });
+    const run2 = () => generateCorrection({} as Client, anchor, 'context', [{ ...candidate, displayName: 'Install Guy' }]);
+    expect(await run2()).toEqual({ kind: 'reply', text: '<@42> install with `install.firestar.link`' });
+  });
+
+  it('treats the tool name written as text as silence', async () => {
+    modelReturns('stop', { role: 'assistant', content: '@P1 stay_silent' });
+    expect(await run()).toEqual({ kind: 'silent' });
+  });
+
   it('fills in the mention for a candidate tag', async () => {
     modelReturns('stop', { role: 'assistant', content: '@P1 use `stable`' });
     expect(await run()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
