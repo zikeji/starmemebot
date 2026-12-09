@@ -23,6 +23,8 @@ describe('dropEchoedName', () => {
     ['Bolt EUV tuning goes through a Feedback ticket', 'Joe - 2023 Bolt EUV'],
     ['Someone\nuse `stable`', 'Someone Else'],
     ['Someone, (if on testing) update', 'Somebody'],
+    ['Flash, then replug and rerun setup', 'Flash'],
+    ['No, the reset comes first', 'No'],
     ['John Doe (23 Bolt)', 'John Doe (23 Bolt)'],
   ])('keeps a real sentence: %j', (text, name) => expect(dropEchoedName(text, name)).toBe(text));
 });
@@ -33,12 +35,12 @@ describe('dropSilentLines', () => {
     '@P1 stay_silent\n@P2 stay_silent',
     '@P1 `stay_silent`',
     '@P1 **stay_silent**',
-    '@P1 stay silent',
     '<@1> Swieder711: stay_silent',
   ])('treats %j as silence', (text) => expect(dropSilentLines(text)).toBe(''));
 
   it('keeps the real lines and real answers that mention the word', () => {
     expect(dropSilentLines('@P1 stay_silent\n@P2 use `stable`')).toBe('@P2 use `stable`');
     expect(dropSilentLines('never stay_silent when asked')).toBe('never stay_silent when asked');
+    expect(dropSilentLines('TL;DR: stay silent')).toBe('TL;DR: stay silent');
   });
 });

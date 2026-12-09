@@ -1,5 +1,6 @@
 const NAME_END = /^(?:\s*\([^)]*\))?(?:\s*[:;,]|\s*[.!-](?=\s|$)|\s*$)/;
-const SILENT_LINE = /^\s*(?:[^\s:]+:)?\s*stay[\s_-]+silent(?:\(\s*\))?\W*$/i;
+const ONE_WORD_NAME_END = /^(?:\s*\([^)]*\))?\s*[:;]/;
+const SILENT_LINE = /^\s*(?:[^\s:]+:)?\s*stay_silent(?:\(\s*\))?\W*$/i;
 const TAG = /@P\d+|<@!?\d+>/g;
 
 function escapeRegExp(text: string): string {
@@ -16,7 +17,8 @@ export function dropEchoedName(text: string, displayName: string): string {
   for (const name of names) {
     const match = new RegExp(`^${namePattern(name)}(?![\\p{L}\\p{N}])`, 'iu').exec(text);
     if (!match) continue;
-    const end = NAME_END.exec(text.slice(match[0].length));
+    const oneWord = !/\s/.test(name);
+    const end = (oneWord ? ONE_WORD_NAME_END : NAME_END).exec(text.slice(match[0].length));
     if (!end) continue;
     const rest = text.slice(match[0].length + end[0].length).trimStart();
     return rest || text;

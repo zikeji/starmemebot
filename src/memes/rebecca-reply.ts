@@ -20,11 +20,14 @@ async function needsStarPilotFacts(message: Message): Promise<boolean> {
   return repliedToId ? isCorrectionPost(repliedToId) : false;
 }
 
-async function isMaintainerNoteOnCorrection(message: Message, client: Client): Promise<boolean> {
+const ASKS_SOMETHING = /[?？]|^\s*(what|why|how|when|where|which|who|is|are|does|do|did|can|could|would|should)\b|\b(can|could|would|will) you\b|\bplease\b/i;
+
+async function isMaintainerNoteOnCorrection(message: Message): Promise<boolean> {
   const repliedToId = message.reference?.messageId;
-  if (!repliedToId || message.content.replace(/https?:\/\/\S+/g, '').includes('?')) return false;
-  const me = message.guild?.members.me ?? client.user;
-  const mentionedOnPurpose = Boolean(me && message.mentions.has(me, { ignoreRepliedUser: true, ignoreEveryone: true }));
+  if (!repliedToId || ASKS_SOMETHING.test(message.content.replace(/https?:\/\/\S+/g, ''))) return false;
+  const me = message.guild?.members.me;
+  if (!me) return false;
+  const mentionedOnPurpose = message.mentions.has(me, { ignoreRepliedUser: true, ignoreEveryone: true });
   if (mentionedOnPurpose || /\b(re)?becca\b|uwu|owo/i.test(message.content)) return false;
   return isTrusted(message, loadConfig().trustedRoleIds) && (await isCorrectionPost(repliedToId));
 }
@@ -33,7 +36,7 @@ export const rebeccaReply: Meme = {
   name: 'rebecca-reply',
   shouldFire: (message, client) => isRebeccaSummoned(message, client),
   run: async (message: Message, client: Client) => {
-    if (await isMaintainerNoteOnCorrection(message, client)) return;
+    if (await isMaintainerNoteOnCorrection(message)) return;
     const history = await getHistoryContext(message.channel).catch(() => '');
     let typing = true;
     const keepTyping = (async () => {
