@@ -1,6 +1,7 @@
 import type { Client, Message } from 'discord.js';
 import { loadConfig } from '../config.js';
 import { STARPILOT_7_FACTS } from '../corrections/facts.js';
+import { dropEchoedName, dropSilentLines } from '../corrections/echo.js';
 import { candidateTag, resolveCandidateTags } from '../corrections/targets.js';
 import { temporaryFactsPrompt } from '../corrections/temporary-facts.js';
 import { createLogger } from '../logger.js';
@@ -51,19 +52,6 @@ function stripLeadingName(text: string, candidates: CorrectionCandidate[]): stri
   if (!text.startsWith(mention)) return text;
   const rest = text.slice(mention.length).trimStart();
   return `${mention} ${dropEchoedName(rest, only.displayName).replace(/^\s*[:;,]\s*/, '').trimStart()}`;
-}
-
-const MIN_ECHOED_NAME = 4;
-
-function dropEchoedName(text: string, displayName: string): string {
-  const name = displayName;
-  const words = text.split(' ');
-  for (let n = Math.min(words.length - 1, 6); n > 0; n--) {
-    const head = words.slice(0, n).join(' ');
-    const bare = head.replace(/[:;,]$/, '');
-    if (bare.length >= MIN_ECHOED_NAME && name.includes(bare)) return words.slice(n).join(' ').replace(/^\([^)]*\)[:;,]?\s*/, '');
-  }
-  return text;
 }
 
 export async function generateCorrection(
@@ -120,8 +108,9 @@ export async function generateCorrection(
     if (!toolCalls?.length) {
       const text = assistant.content?.trim();
       if (!text) throw new Error('Correction came back empty');
-      if (/^@?\S*\s*stay_silent\W*$/i.test(text)) return { kind: 'silent' };
-      return { kind: 'reply', text: stripLeadingName(resolveCandidateTags(text, candidates.map((c) => c.authorId)), candidates) };
+      const spoken = dropSilentLines(text);
+      if (!spoken) return { kind: 'silent' };
+      return { kind: 'reply', text: stripLeadingName(resolveCandidateTags(spoken, candidates.map((c) => c.authorId)), candidates) };
     }
     messages.push(assistant);
     for (const call of toolCalls) {

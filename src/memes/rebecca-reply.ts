@@ -20,9 +20,12 @@ async function needsStarPilotFacts(message: Message): Promise<boolean> {
   return repliedToId ? isCorrectionPost(repliedToId) : false;
 }
 
-async function isMaintainerNoteOnCorrection(message: Message): Promise<boolean> {
+async function isMaintainerNoteOnCorrection(message: Message, client: Client): Promise<boolean> {
   const repliedToId = message.reference?.messageId;
   if (!repliedToId || message.content.includes('?')) return false;
+  const botId = client.user?.id;
+  const addressedDirectly = (botId && new RegExp(`<@!?${botId}>`).test(message.content)) || /uwu|owo/i.test(message.content);
+  if (addressedDirectly) return false;
   return isTrusted(message, loadConfig().trustedRoleIds) && (await isCorrectionPost(repliedToId));
 }
 
@@ -30,7 +33,7 @@ export const rebeccaReply: Meme = {
   name: 'rebecca-reply',
   shouldFire: (message, client) => isRebeccaSummoned(message, client),
   run: async (message: Message, client: Client) => {
-    if (await isMaintainerNoteOnCorrection(message)) return;
+    if (await isMaintainerNoteOnCorrection(message, client)) return;
     const history = await getHistoryContext(message.channel).catch(() => '');
     let typing = true;
     const keepTyping = (async () => {

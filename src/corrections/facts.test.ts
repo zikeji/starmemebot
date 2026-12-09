@@ -19,6 +19,7 @@ describe('matchesCorrectionTrigger', () => {
     'How do i exportthe logs you need anddo i DM them to you?',
     'how do I send logs for my fingerprint',
     'I tried to create a bug report but it needs a routeid',
+    'how does mayday.firestar.link work',
     'https://github.com/firestar5683/StarPilot',
     'is install.firestar.link the new one?',
     'I typed instal.firestar.link and nothing happened',

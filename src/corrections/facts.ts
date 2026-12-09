@@ -39,7 +39,7 @@ export function mentionFactsPrompt(): string {
 
 export const MENTION_FACTS_PROMPT = [
   STARPILOT_7_FACTS,
-  'For questions about StarPilot branch names, install strings, the GitHub repo, where PRs go, flashing and recovery, or how to share logs, answer from these facts instead of calling search_wiki, and link the migration guide when it helps.',
+  'For questions about StarPilot branch names, install strings, the GitHub repo, where PRs go, flashing and recovery, MayDay, or how to share logs, answer from these facts instead of calling search_wiki, and link the migration guide when it helps.',
   'Do not extend these facts: anything they do not cover (upgrading from 6.7.9, settings, models, hardware, how a tool works inside) still follows the usual wiki rules. Never guess, and never send someone back to a step they say already failed; say a human in <#'+SUBMIT_FEEDBACK_CHANNEL_ID+'> can help instead. Keep it short and skip the cheerleading.',
 ].join('\n');
 
@@ -52,6 +52,7 @@ const TRIGGER_PATTERNS: RegExp[] = [
   /\bfirestar5683\b/i,
   /\bstarpilothq\b/i,
   /install\.firestar\.link/i,
+  /\bmay ?day\b/i,
   /\bgit\s?(hub|lab)\b.{0,40}\b(down|outage|gone|404|hidden|offline|unavailable)\b/i,
   /\/\s*(stable|testing|dom|starpilot)\b/i,
   /\b(won'?t|wont|can'?t|cant|doesn'?t|doesnt|didn'?t|didnt|fails?|failed|failing)\b.{0,40}\b(install|download)/i,

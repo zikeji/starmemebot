@@ -54,10 +54,10 @@ describe('generateCorrection', () => {
     expect(await sameNameRun()).toEqual({ kind: 'reply', text: '<@42> Since this is a StarPort issue, send the logs' });
   });
 
-  it('keeps a sentence that starts with a lowercase word from the name', async () => {
-    modelReturns('stop', { role: 'assistant', content: '@P1 install with `install.firestar.link`' });
+  it('keeps a sentence whose first word is also in the name', async () => {
+    modelReturns('stop', { role: 'assistant', content: '@P1 Install with `install.firestar.link`' });
     const run2 = () => generateCorrection({} as Client, anchor, 'context', [{ ...candidate, displayName: 'Install Guy' }]);
-    expect(await run2()).toEqual({ kind: 'reply', text: '<@42> install with `install.firestar.link`' });
+    expect(await run2()).toEqual({ kind: 'reply', text: '<@42> Install with `install.firestar.link`' });
   });
 
   it('treats the tool name written as text as silence', async () => {
