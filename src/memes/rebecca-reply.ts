@@ -22,10 +22,10 @@ async function needsStarPilotFacts(message: Message): Promise<boolean> {
 
 async function isMaintainerNoteOnCorrection(message: Message, client: Client): Promise<boolean> {
   const repliedToId = message.reference?.messageId;
-  if (!repliedToId || message.content.includes('?')) return false;
-  const botId = client.user?.id;
-  const addressedDirectly = (botId && new RegExp(`<@!?${botId}>`).test(message.content)) || /uwu|owo/i.test(message.content);
-  if (addressedDirectly) return false;
+  if (!repliedToId || message.content.replace(/https?:\/\/\S+/g, '').includes('?')) return false;
+  const me = message.guild?.members.me ?? client.user;
+  const mentionedOnPurpose = Boolean(me && message.mentions.has(me, { ignoreRepliedUser: true, ignoreEveryone: true }));
+  if (mentionedOnPurpose || /\b(re)?becca\b|uwu|owo/i.test(message.content)) return false;
   return isTrusted(message, loadConfig().trustedRoleIds) && (await isCorrectionPost(repliedToId));
 }
 

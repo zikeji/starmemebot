@@ -45,13 +45,17 @@ export interface CorrectionCandidate {
   previousCorrection?: { at: string; text: string };
 }
 
-function stripLeadingName(text: string, candidates: CorrectionCandidate[]): string {
-  const [only, ...others] = candidates;
-  if (!only || others.length > 0) return text;
-  const mention = `<@${only.authorId}>`;
-  if (!text.startsWith(mention)) return text;
-  const rest = text.slice(mention.length).trimStart();
-  return `${mention} ${dropEchoedName(rest, only.displayName).replace(/^\s*[:;,]\s*/, '').trimStart()}`;
+function stripEchoedNames(text: string, candidates: CorrectionCandidate[]): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const owner = candidates.find((c) => line.startsWith(`<@${c.authorId}>`));
+      if (!owner) return line;
+      const mention = `<@${owner.authorId}>`;
+      const rest = line.slice(mention.length).trimStart().replace(/^[:;,]\s*/, '');
+      return `${mention} ${dropEchoedName(rest, owner.displayName)}`;
+    })
+    .join('\n');
 }
 
 export async function generateCorrection(
@@ -108,9 +112,10 @@ export async function generateCorrection(
     if (!toolCalls?.length) {
       const text = assistant.content?.trim();
       if (!text) throw new Error('Correction came back empty');
-      const spoken = dropSilentLines(text);
+      const named = stripEchoedNames(resolveCandidateTags(text, candidates.map((c) => c.authorId)), candidates);
+      const spoken = dropSilentLines(named);
       if (!spoken) return { kind: 'silent' };
-      return { kind: 'reply', text: stripLeadingName(resolveCandidateTags(spoken, candidates.map((c) => c.authorId)), candidates) };
+      return { kind: 'reply', text: spoken };
     }
     messages.push(assistant);
     for (const call of toolCalls) {

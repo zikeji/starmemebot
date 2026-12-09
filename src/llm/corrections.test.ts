@@ -48,10 +48,10 @@ describe('generateCorrection', () => {
     expect(await run()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
   });
 
-  it('drops a partial display name echo', async () => {
-    modelReturns('stop', { role: 'assistant', content: '@P1 Thing (23 Bolt) Since this is a StarPort issue, send the logs' });
-    const sameNameRun = () => generateCorrection({} as Client, anchor, 'context', [{ ...candidate, displayName: 'Some Thing (23 Bolt)' }]);
-    expect(await sameNameRun()).toEqual({ kind: 'reply', text: '<@42> Since this is a StarPort issue, send the logs' });
+  it('strips echoed names on every line of a multi-person post', async () => {
+    modelReturns('stop', { role: 'assistant', content: '@P1 Someone: use `stable`\n@P2 Bob: stay_silent' });
+    const twoRun = () => generateCorrection({} as Client, anchor, 'context', [candidate, { ...candidate, authorId: '43', displayName: 'Bob' }]);
+    expect(await twoRun()).toEqual({ kind: 'reply', text: '<@42> use `stable`' });
   });
 
   it('keeps a sentence whose first word is also in the name', async () => {

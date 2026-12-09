@@ -32,6 +32,7 @@ describe('matchesCorrectionTrigger', () => {
     'my pedal throws propulsion errors',
     'domestic flights are cheap',
     'I need to log in to galaxy again',
+    'Happy May Day everyone',
     'https://github.com/NanoMetere/StarPilot',
   ])('ignores %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(false));
 });

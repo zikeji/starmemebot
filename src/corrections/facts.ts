@@ -52,7 +52,7 @@ const TRIGGER_PATTERNS: RegExp[] = [
   /\bfirestar5683\b/i,
   /\bstarpilothq\b/i,
   /install\.firestar\.link/i,
-  /\bmay ?day\b/i,
+  /\bmayday\b/i,
   /\bgit\s?(hub|lab)\b.{0,40}\b(down|outage|gone|404|hidden|offline|unavailable)\b/i,
   /\/\s*(stable|testing|dom|starpilot)\b/i,
   /\b(won'?t|wont|can'?t|cant|doesn'?t|doesnt|didn'?t|didnt|fails?|failed|failing)\b.{0,40}\b(install|download)/i,

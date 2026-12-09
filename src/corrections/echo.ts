@@ -1,29 +1,25 @@
-const AFTER_NAME = /^[\s:;,.!-]/;
-const DELIMITER_AFTER = /^\s*[:;,.!-]/;
-const TAG_THEN_DELIMITER = /^\s*\([^)]*\)(?=\s*[:;,.!-])/;
-const SILENT_LINE = /^\s*(?:@P\d+|<@!?\d+>)?\s*[:,;-]?\s*`?stay_silent(?:\(\s*\))?`?\W*$/i;
-
-function nameTokens(displayName: string): string[] {
-  return displayName.replace(/\(/g, ' (').split(/\s+/).filter(Boolean);
-}
+const NAME_END = /^(?:\s*\([^)]*\))?(?:\s*[:;,]|\s*[.!-](?=\s|$)|\s*$)/;
+const SILENT_LINE = /^\s*(?:[^\s:]+:)?\s*stay[\s_-]+silent(?:\(\s*\))?\W*$/i;
+const TAG = /@P\d+|<@!?\d+>/g;
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function namePattern(name: string): string {
+  return name.trim().split(/\s+/).map(escapeRegExp).join('\\s+');
+}
+
 export function dropEchoedName(text: string, displayName: string): string {
-  const tokens = nameTokens(displayName);
-  for (let length = tokens.length; length > 0; length--) {
-    for (let start = 0; start + length <= tokens.length; start++) {
-      const run = tokens.slice(start, start + length).map(escapeRegExp).join('\\s*');
-      const match = new RegExp(`^${run}`, 'i').exec(text);
-      if (!match) continue;
-      const tag = TAG_THEN_DELIMITER.exec(text.slice(match[0].length))?.[0] ?? '';
-      const after = text.slice(match[0].length + tag.length);
-      if (after && !AFTER_NAME.test(after)) continue;
-      if (length === 1 && !tag && !DELIMITER_AFTER.test(after)) continue;
-      return after.replace(/^\s*[:;,.!-]*\s*/, '');
-    }
+  const base = displayName.split('(')[0].trim();
+  const names = [...new Set([displayName.trim(), base])].filter(Boolean);
+  for (const name of names) {
+    const match = new RegExp(`^${namePattern(name)}(?![\\p{L}\\p{N}])`, 'iu').exec(text);
+    if (!match) continue;
+    const end = NAME_END.exec(text.slice(match[0].length));
+    if (!end) continue;
+    const rest = text.slice(match[0].length + end[0].length).trimStart();
+    return rest || text;
   }
   return text;
 }
@@ -31,7 +27,7 @@ export function dropEchoedName(text: string, displayName: string): string {
 export function dropSilentLines(text: string): string {
   return text
     .split('\n')
-    .filter((line) => !SILENT_LINE.test(line))
+    .filter((line) => !SILENT_LINE.test(line.replace(TAG, '').replace(/[*~`]/g, '')))
     .join('\n')
     .trim();
 }
