@@ -1,7 +1,8 @@
 import type { Client, Message } from 'discord.js';
 import { matchesCorrectionTrigger, mentionFactsPrompt } from '../corrections/facts.js';
 import { installStringIssues } from '../corrections/install-string.js';
-import { isCorrectionPost, startCorrectionCooldown } from '../corrections/watcher.js';
+import { isCorrectionPost, isTrusted, startCorrectionCooldown } from '../corrections/watcher.js';
+import { loadConfig } from '../config.js';
 import { getHistoryContext } from '../history.js';
 import { safeGenerateSpaceReply } from '../llm/rebecca.js';
 import { root as log } from '../logger.js';
@@ -19,10 +20,29 @@ async function needsStarPilotFacts(message: Message): Promise<boolean> {
   return repliedToId ? isCorrectionPost(repliedToId) : false;
 }
 
+const QUESTION_OPENER = /^\s*(?:(?:hey|wait|ok|okay|so|but|and|also|hmm|um)\b[\s,]*)?(?:what|why|how|when|where|which|who|is|isn'?t|are|aren'?t|does|doesn'?t|do|don'?t|did|didn'?t|can|can'?t|could|would|should|will|won'?t|has|have)\b/i;
+const POLITE_ASK = /\b(?:can|could|would|will) you\b|\bplease\b/i;
+
+export function looksLikeQuestion(content: string): boolean {
+  const withoutUrls = content.replace(/https?:\/\/\S+/g, ' ');
+  return /[?？]\s*$/.test(content) || /[?？]/.test(withoutUrls) || QUESTION_OPENER.test(content) || POLITE_ASK.test(content);
+}
+
+async function isMaintainerNoteOnCorrection(message: Message): Promise<boolean> {
+  const repliedToId = message.reference?.messageId;
+  if (!repliedToId || looksLikeQuestion(message.content)) return false;
+  const me = message.guild?.members.me;
+  if (!me) return false;
+  const mentionedOnPurpose = message.mentions.has(me, { ignoreRepliedUser: true, ignoreEveryone: true });
+  if (mentionedOnPurpose || /\b(re)?becca\b|uwu|owo/i.test(message.content)) return false;
+  return isTrusted(message, loadConfig().trustedRoleIds) && (await isCorrectionPost(repliedToId));
+}
+
 export const rebeccaReply: Meme = {
   name: 'rebecca-reply',
   shouldFire: (message, client) => isRebeccaSummoned(message, client),
   run: async (message: Message, client: Client) => {
+    if (await isMaintainerNoteOnCorrection(message)) return;
     const history = await getHistoryContext(message.channel).catch(() => '');
     let typing = true;
     const keepTyping = (async () => {

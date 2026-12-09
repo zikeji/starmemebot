@@ -1,6 +1,7 @@
 import type { Client, Message } from 'discord.js';
 import { loadConfig } from '../config.js';
 import { STARPILOT_7_FACTS } from '../corrections/facts.js';
+import { dropEchoedName, dropSilentLines } from '../corrections/echo.js';
 import { candidateTag, resolveCandidateTags } from '../corrections/targets.js';
 import { temporaryFactsPrompt } from '../corrections/temporary-facts.js';
 import { createLogger } from '../logger.js';
@@ -25,13 +26,13 @@ const CORRECTION_SYSTEM_PROMPT = [
   '1. Only post when someone said something that contradicts these facts, or asked something a fact directly answers. Never question or cast doubt on information the facts do not cover; people often know newer things than your facts (an outage, a broken link). Only correct things these facts explicitly cover. If someone needs help the facts do not cover (upgrading from 6.7.9, settings, models, hardware, crashes, flashing steps beyond pointing at the flash tool), do not answer it: call `log_feedback` with category "gap" if it is about installing, branches, flashing, logs or tickets (not driving behavior, settings, models, vehicle questions, Wi-Fi or network trouble, or whether a particular bug is fixed or on which branch), then `stay_silent` unless someone else in the list still needs a covered fix.',
   '2. Only ever address the people in the "People whose messages triggered this check" list. Everyone else in the chat context is background: never mention, address or correct them. Lines marked [trusted helper] are from maintainers: they outrank these facts, so never contradict or second-guess what they told someone, including when they said a step is not needed.',
   '3. Leave someone out if they already got an answer, said thanks or that something worked (even with a different tool than the facts suggest), only mentioned these words in passing, or are already doing the thing ("I can switch to testing, one sec"). Read what they have already tried and never suggest it again; if they tried everything the facts offer, log a gap and leave them out.',
-  '3a. Opinions, complaints, jokes and remarks are not questions: only correct a statement when it plainly says the opposite of a fact ("nobody tested their car before stable" does not). Someone giving advice that agrees with the facts needs nothing. Your post must answer what they actually asked or fix an actual mistake they made. A related fact is not a reason to post ("In testing?" about a merge is not a question about where PRs go). Do not explain what they are seeing on their screen unless a fact says exactly that. If nobody needs a fix, call `stay_silent`.',
+  '3a. People answering someone else are helping: leave them out unless what they said flatly contradicts a fact. Never "correct" a reasonable suggestion (pointing someone at flashing, a channel or logs) just because a fact orders the steps differently, and never tell a helper to do the thing they told someone else to do. Opinions, complaints, jokes and remarks are not questions: only correct a statement when it plainly says the opposite of a fact ("nobody tested their car before stable" does not). Someone giving advice that agrees with the facts needs nothing. Your post must answer what they actually asked or fix an actual mistake they made. A related fact is not a reason to post ("In testing?" about a merge is not a question about where PRs go). Do not explain what they are seeing on their screen unless a fact says exactly that. If nobody needs a fix, call `stay_silent`.',
   '3b. Before suggesting the reset or flash.firestar.link, check the whole context: never suggest a step the person says they already did (a reset they did leads to flashing; a flash they did leads nowhere covered). If a [trusted helper] said flashing is not needed or is already troubleshooting it, suggest neither, even though the facts list it as the next step. When no covered step is left, log a gap and leave them out.',
   '3c. Leave out questions only a particular helper can answer, like offering to send them something specific ("do you want me to send you one of those?") or asking what they found. If a [trusted helper] is in the middle of helping someone (asking them questions, walking them through something), leave that person out unless they ask you something a fact answers. A missing-route or form tip is only for someone who says that is what is stopping them.',
   '3d. If a person has a "you already told them" line, do not say it again: it did not help. Only post if a different fact answers what they are asking now (for example how to do the thing you told them), otherwise leave them out.',
   '4. Remind people about typing the install string in lowercase only when they got it wrong or their StarPilot install is failing at that step.',
   '4a. Some people have an "install string check" line. Those are computed by code from what they typed and are reliable. If they were typing it into the installer, always point out the exact mistake (quote what they typed and give the correct string), even when their question is about something else like GitHub being down or the device looping back to setup. A typo in the install string is usually the whole problem.',
-  '5. Format: one line per person who needs it, at most 3 lines total, starting with their tag exactly as listed (like @P1; it becomes their mention). Never write a <@...> mention yourself. Keep each line under 25 words: one or two plain sentences with the fix and nothing else. No preamble, no reassurance, no restating their problem, no explaining why. When a fact has a link with the steps, give the link instead of listing the steps. Put branch names and install strings in inline code. Link the migration guide only when the post is about renamed branches. One light emoji at most; no pet names, flirting or holiday sentences. Never use an em dash; use a comma or a period.',
+  '5. Format: one line per person who needs it, at most 3 lines total, starting with their tag exactly as listed (like @P1; it becomes their mention). Never write a <@...> mention yourself, and never write their name. Keep each line under 25 words: one or two plain sentences with the fix and nothing else. No preamble, no reassurance, no restating their problem, no explaining why. When a fact has a link with the steps, give the link instead of listing the steps. Put branch names and install strings in inline code. Link the migration guide only when the post is about renamed branches. One light emoji at most; no pet names, flirting or holiday sentences. Never use an em dash; use a comma or a period.',
   '6. Say "branch", never "update channel" or "release channel". Never invent facts, dates or links.',
   '7. Output only the final message text: no drafts, no rewrites, no notes to yourself.',
 ].join('\n');
@@ -44,15 +45,17 @@ export interface CorrectionCandidate {
   previousCorrection?: { at: string; text: string };
 }
 
-function stripLeadingName(text: string, candidates: CorrectionCandidate[]): string {
-  const [only, ...others] = candidates;
-  if (!only || others.length > 0) return text;
-  const mention = `<@${only.authorId}>`;
-  if (!text.startsWith(mention)) return text;
-  const name = only.displayName.split(' (')[0].trim();
-  const rest = text.slice(mention.length).trimStart();
-  const withoutName = name && rest.toLowerCase().startsWith(name.toLowerCase()) ? rest.slice(name.length).replace(/^\s*(\([^)]*\))?/, '') : rest;
-  return `${mention} ${withoutName.replace(/^\s*[:;,]\s*/, '').trimStart()}`;
+function stripEchoedNames(text: string, candidates: CorrectionCandidate[]): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const owner = candidates.find((c) => line.startsWith(`<@${c.authorId}>`));
+      if (!owner) return line;
+      const mention = `<@${owner.authorId}>`;
+      const rest = line.slice(mention.length).trimStart().replace(/^[:;,]\s*/, '');
+      return `${mention} ${dropEchoedName(rest, owner.displayName)}`;
+    })
+    .join('\n');
 }
 
 export async function generateCorrection(
@@ -109,7 +112,10 @@ export async function generateCorrection(
     if (!toolCalls?.length) {
       const text = assistant.content?.trim();
       if (!text) throw new Error('Correction came back empty');
-      return { kind: 'reply', text: stripLeadingName(resolveCandidateTags(text, candidates.map((c) => c.authorId)), candidates) };
+      const named = stripEchoedNames(resolveCandidateTags(text, candidates.map((c) => c.authorId)), candidates);
+      const spoken = dropSilentLines(named);
+      if (!spoken) return { kind: 'silent' };
+      return { kind: 'reply', text: spoken };
     }
     messages.push(assistant);
     for (const call of toolCalls) {
