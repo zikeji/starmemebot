@@ -76,4 +76,12 @@ describe('self-learning store', () => {
     expect(text).toContain('Trusted replies to Rebecca: 1');
     expect(text).toContain('they can also use /share-route');
   });
+
+  it('exports route detail nudges with what came with the route', async () => {
+    await appendEntry({ ...base, kind: 'route-nudge', messageId: 'n1', triggerMessageId: 't9', submitterId: 'u3', details: 'No additional info' });
+    const text = buildExport(await readEntries());
+    expect(text).toContain('Route detail nudges: 1');
+    expect(text).toContain('asked u3 https://discord.com/channels/g/c/t9');
+    expect(text).toContain('No additional info');
+  });
 });
