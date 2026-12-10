@@ -22,17 +22,19 @@ const NUDGE_DELAY_MS = 3 * 60 * 1000;
 const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const THREAD_FETCH_LIMIT = 40;
 const RECHECK_FETCH_LIMIT = 20;
+const MAX_LOGGED_CHARS = 1000;
+const EARLIER_EXPLANATION_WINDOW_MS = 30 * 60 * 1000;
 
 const nudged = createStore<true>('route-detail-nudges', { ttl: NUDGE_COOLDOWN_MS });
 
 interface PendingNudge {
-  timer: NodeJS.Timeout;
   trigger: Message;
   triggerIds: string[];
   submission: RouteSubmission;
 }
 
-const pending = new Map<string, PendingNudge>();
+const pending = new Map<string, PendingNudge & { timer: NodeJS.Timeout }>();
+const queuedWhileRunning = new Map<string, PendingNudge>();
 const inFlight = new Set<string>();
 
 export async function observeReportMessage(message: Message, client: Client): Promise<void> {
@@ -41,12 +43,7 @@ export async function observeReportMessage(message: Message, client: Client): Pr
   if (!message.guild || !channel.isThread() || !channel.parentId || !reportForumIds.includes(channel.parentId)) return;
   if (message.author.id === client.user?.id) return;
 
-  const submission = routeSubmission({
-    authorId: message.author.id,
-    bot: message.author.bot,
-    content: message.content,
-    embeds: message.embeds.map((e) => ({ title: e.title, description: e.description, fields: e.fields })),
-  });
+  const submission = submissionOf(message);
   if (!submission || isUserDenylisted(submission.submitterId)) return;
   if (await isDenylistedWithAncestors(client, message.guild.id, channel.id)) return;
   const submitter = await message.guild.members.fetch(submission.submitterId).catch(() => null);
@@ -54,58 +51,120 @@ export async function observeReportMessage(message: Message, client: Client): Pr
 
   const key = `${channel.id}:${submission.submitterId}`;
   if (await nudged.get(key).catch(() => undefined)) return;
-  if (inFlight.has(key)) return;
+  const entry: PendingNudge = { trigger: message, triggerIds: [message.id], submission };
+  if (inFlight.has(key)) {
+    const queued = queuedWhileRunning.get(key);
+    queuedWhileRunning.set(key, queued ? mergePending(queued, entry) : entry);
+    return;
+  }
   const earlier = pending.get(key);
   if (earlier) clearTimeout(earlier.timer);
-  const next: PendingNudge = {
-    trigger: earlier?.trigger ?? message,
-    triggerIds: [...(earlier?.triggerIds ?? []), message.id],
-    submission: earlier ? mergeSubmissions(earlier.submission, submission) : submission,
-    timer: setTimeout(() => {
-      pending.delete(key);
-      inFlight.add(key);
-      void runNudge(key, next, client)
-        .catch((err) => log.error({ err, threadId: channel.id }, 'Route detail nudge failed'))
-        .finally(() => inFlight.delete(key));
-    }, NUDGE_DELAY_MS),
-  };
-  pending.set(key, next);
+  arm(key, earlier ? mergePending(earlier, entry) : entry, client);
 }
 
-async function runNudge(key: string, first: PendingNudge, client: Client): Promise<void> {
+function mergePending(first: PendingNudge, next: PendingNudge): PendingNudge {
+  return {
+    trigger: first.trigger,
+    triggerIds: [...first.triggerIds, ...next.triggerIds],
+    submission: mergeSubmissions(first.submission, next.submission),
+  };
+}
+
+function arm(key: string, entry: PendingNudge, client: Client): void {
+  const timer = setTimeout(() => {
+    pending.delete(key);
+    inFlight.add(key);
+    void runNudge(key, entry, client)
+      .catch((err) => {
+        log.error({ err, threadId: entry.trigger.channelId }, 'Route detail nudge failed');
+        return false;
+      })
+      .then((rearm) => {
+        inFlight.delete(key);
+        const queued = queuedWhileRunning.get(key);
+        queuedWhileRunning.delete(key);
+        const again = rearm ? (queued ? mergePending(entry, queued) : entry) : queued;
+        if (again) arm(key, again, client);
+      });
+  }, NUDGE_DELAY_MS);
+  pending.set(key, { ...entry, timer });
+}
+
+interface RecordBase {
+  guildId: string;
+  channelId: string;
+  ticketTitle: string;
+  triggerMessageId: string;
+  submission: RouteSubmission;
+}
+
+function recordNudge(
+  base: RecordBase,
+  outcome: RouteNudgeOutcome,
+  extra: { text?: string | null; reason?: string | null; messageId?: string | null; details?: string } = {},
+): Promise<void> {
+  const cap = (value: string | null | undefined) => (value == null ? null : value.slice(0, MAX_LOGGED_CHARS));
+  return appendEntry({
+    kind: 'route-nudge',
+    outcome,
+    guildId: base.guildId,
+    channelId: base.channelId,
+    messageId: extra.messageId ?? null,
+    triggerMessageId: base.triggerMessageId,
+    submitterId: base.submission.submitterId,
+    ticketTitle: base.ticketTitle,
+    details: (extra.details ?? base.submission.details).slice(0, MAX_LOGGED_CHARS),
+    text: cap(extra.text),
+    reason: cap(extra.reason),
+  }).catch((err) => log.error({ err }, 'Failed to record route detail nudge'));
+}
+
+async function runNudge(key: string, first: PendingNudge, client: Client): Promise<boolean> {
   const guild = first.trigger.guild;
+  if (!guild || (await nudged.get(key).catch(() => undefined))) return false;
   const channel = (await first.trigger.channel.fetch().catch(() => null)) as ThreadChannel | null;
-  if (!guild || !channel || !canPost(channel) || (await nudged.get(key).catch(() => undefined))) return;
+  const firstBase: RecordBase = {
+    guildId: guild.id,
+    channelId: first.trigger.channelId,
+    ticketTitle: channel?.name ?? '(unknown)',
+    triggerMessageId: first.trigger.id,
+    submission: first.submission,
+  };
+  if (!channel || !canPost(channel)) {
+    await recordNudge(firstBase, 'error', { reason: 'the ticket was closed or Rebecca cannot post in it' });
+    return false;
+  }
 
   const fetched: Message[] = [...(await channel.messages.fetch({ limit: THREAD_FETCH_LIMIT })).values()].sort((a, b) => a.createdTimestamp - b.createdTimestamp);
   const live = await liveTriggers(channel, fetched, first);
-  if (!live) return;
+  if (!live) {
+    await recordNudge(firstBase, 'superseded', { reason: 'the route posts were deleted' });
+    return false;
+  }
   const { trigger, submission } = live;
-  const record = (outcome: RouteNudgeOutcome, extra: { text?: string | null; reason?: string | null; messageId?: string | null; details?: string } = {}) =>
-    appendEntry({
-      kind: 'route-nudge',
-      outcome,
-      guildId: guild.id,
-      channelId: channel.id,
-      messageId: extra.messageId ?? null,
-      triggerMessageId: trigger.id,
-      submitterId: submission.submitterId,
-      ticketTitle: channel.name,
-      details: (extra.details ?? submission.details).slice(0, 1000),
-      text: extra.text ?? null,
-      reason: extra.reason ?? null,
-    }).catch((err) => log.error({ err }, 'Failed to record route detail nudge'));
+  const base: RecordBase = { ...firstBase, triggerMessageId: trigger.id, submission };
+  const record = (outcome: RouteNudgeOutcome, extra: Parameters<typeof recordNudge>[2] = {}) => recordNudge(base, outcome, extra);
 
   const recent = fetched.filter((m) => !hidesDenylisted(m));
   if (!recent.some((m) => m.id === trigger.id)) recent.unshift(trigger);
   const trusted = await trustedAuthors(guild, recent);
   const later = toLater(recent.filter((m) => m.createdTimestamp > trigger.createdTimestamp && !first.triggerIds.includes(m.id)), trusted);
+  const ownEarlier = toLater(
+    recent.filter(
+      (m) =>
+        m.author.id === submission.submitterId &&
+        m.createdTimestamp < trigger.createdTimestamp &&
+        trigger.createdTimestamp - m.createdTimestamp <= EARLIER_EXPLANATION_WINDOW_MS,
+    ),
+    trusted,
+  );
+  const submitterSaid = [...ownEarlier, ...later];
 
-  const verdict = precheck(submission, later);
+  const verdict = precheck(submission, submitterSaid);
   if (verdict !== 'ask') {
     log.info({ threadId: channel.id, verdict }, 'No route detail nudge needed');
-    await record(verdict, { details: submitterText(submission, later) });
-    return;
+    await record(verdict, { details: submitterText(submission, submitterSaid) });
+    return false;
   }
 
   const fetchedStarter = await channel.fetchStarterMessage().catch(() => null);
@@ -146,31 +205,36 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
     text = `<@${submission.submitterId}> ${decision.text}`;
   } else if (decision.kind === 'silent') {
     await record('silent', { reason: decision.reason });
-    return;
-  } else if (isEmptyRoute(submission, later)) {
+    return false;
+  } else if (isEmptyRoute(submission, submitterSaid)) {
     outcome = 'fallback';
     text = nudgeText(submission.submitterId);
     reason = `model ${decision.kind}: ${decision.reason}${'text' in decision ? `; draft: ${decision.text}` : ''}`;
   } else {
     await record(decision.kind, { text: 'text' in decision ? decision.text : null, reason: decision.reason });
-    return;
+    return false;
   }
 
   const lastSeenId = fetched.at(-1)?.id ?? trigger.id;
-  const newer = [...(await channel.messages.fetch({ after: lastSeenId, limit: RECHECK_FETCH_LIMIT }).catch(() => new Map<string, Message>())).values()];
+  const newerFetch = await channel.messages.fetch({ after: lastSeenId, limit: RECHECK_FETCH_LIMIT }).catch(() => null);
+  if (!newerFetch) {
+    await record('error', { text, reason: 'could not re-read the thread before posting' });
+    return false;
+  }
+  const newer = [...newerFetch.values()];
   const newerTrusted = await trustedAuthors(guild, newer);
   if (newer.some((m) => !m.author.bot && newerTrusted.has(m.author.id))) {
     await record('trusted-cancelled', { text, reason: 'a trusted member posted while the nudge was being written' });
-    return;
+    return false;
   }
   if (newer.some((m) => m.author.id === submission.submitterId || submissionOf(m)?.submitterId === submission.submitterId)) {
-    await record('superseded', { text, reason: 'the submitter posted while the nudge was being written' });
-    return;
+    await record('superseded', { text, reason: 'the submitter posted while the nudge was being written; checking again' });
+    return true;
   }
   const current = (await channel.fetch().catch(() => null)) as ThreadChannel | null;
   if (!current || !canPost(current)) {
     await record('error', { text, reason: 'the ticket was closed or Rebecca cannot post in it' });
-    return;
+    return false;
   }
 
   let sent: Message;
@@ -183,11 +247,12 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
   } catch (err) {
     log.error({ err, threadId: channel.id }, 'Failed to post route detail nudge');
     await record('error', { text, reason: `send failed: ${err instanceof Error ? err.message : String(err)}` });
-    return;
+    return false;
   }
   await nudged.set(key, true).catch((err) => log.warn({ err }, 'Failed to remember route detail nudge'));
   log.info({ threadId: channel.id, submitterId: submission.submitterId, outcome }, 'Asked for route details');
   await record(outcome, { text: sent.content, reason: reason ?? ('reason' in decision ? decision.reason : null), messageId: sent.id });
+  return false;
 }
 
 function canPost(channel: ThreadChannel): boolean {
