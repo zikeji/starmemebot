@@ -8,6 +8,7 @@ import './handlers/summarize.js';
 import './handlers/corrections.js';
 import './handlers/self-learning.js';
 import './handlers/temporary-facts.js';
+import './handlers/reports.js';
 import { loadTemporaryFacts } from './corrections/temporary-facts.js';
 
 const config = loadConfig();

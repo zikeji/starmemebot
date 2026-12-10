@@ -13,10 +13,11 @@ Meme Discord bot built on discordx + discord.js v14 (same stack as starbot).
 7. **Correct Rebecca**: an admin-only message context menu that saves a correction for review and has the LLM rewrite Rebecca's message in place.
 8. **`/self-learning get`**: admin-only export of collected corrections, Rebecca's own `log_feedback` notes and correction activity as a ready-to-paste review prompt. Users in `BOT_MAINTAINER_IDS` can clear what was exported.
 9. **`/temporary-facts set | list | unset`**: admin-only short-lived facts (an outage notice, a changed link) that Rebecca uses on top of her built-in ones in corrections and replies. Each expires (default 72 hours, max 30 days) and can add keywords that make her check messages she would otherwise skip. At most 5 are active.
+10. **Route detail nudges** (opt-in via `REPORT_FORUM_IDS`): when someone shares a route in a StarBot ticket (Additional Report, `/share-route` or a pasted link) without saying what happened, Rebecca waits 3 minutes and, unless they explained it or a Sage/Contributor posted in the meantime, asks them when it happened, what the car did and what they expected. Once per person per ticket every 12 hours.
 
 ## Permissions
 
-The bot needs **View Channels** + **Read Message History** at the guild level, plus **Add Reactions** and **Send Messages** in the channels it serves. Enable the **Message Content** intent in the Discord developer portal (required to detect `uwu`/`owo`).
+The bot needs **View Channels** + **Read Message History** at the guild level, plus **Add Reactions** and **Send Messages** in the channels it serves (and **Send Messages in Threads** in the report forum for route detail nudges). Enable the **Message Content** intent in the Discord developer portal (required to detect `uwu`/`owo`).
 
 ## Setup
 
@@ -40,6 +41,7 @@ Environment:
 | `BOT_MAINTAINER_IDS` | Users allowed to clear the self-learning collection |
 | `SELF_LEARNING_FILE` | Self-learning JSONL path (default `data/self-learning.jsonl`) |
 | `TEMPORARY_FACTS_FILE` | Temporary facts JSON path (default `data/temporary-facts.json`) |
+| `REPORT_FORUM_IDS` | StarBot's report forum (same as StarBot's `FORUM_CHANNEL_ID`); off when empty |
 
 See `.env.example` for the rest.
 

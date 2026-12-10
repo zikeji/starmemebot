@@ -55,13 +55,22 @@ export interface TrustedReplyEntry extends EntryBase {
   rebeccaText: string;
 }
 
-export type SelfLearningEntry = AdminCorrectionEntry | FeedbackEntry | ActivityEntry | TrustedReplyEntry;
+export interface RouteNudgeEntry extends EntryBase {
+  kind: 'route-nudge';
+  messageId: string;
+  triggerMessageId: string;
+  submitterId: string;
+  details: string;
+}
+
+export type SelfLearningEntry = AdminCorrectionEntry | FeedbackEntry | ActivityEntry | TrustedReplyEntry | RouteNudgeEntry;
 
 export type NewEntry =
   | Omit<AdminCorrectionEntry, 'at'>
   | Omit<FeedbackEntry, 'at'>
   | Omit<ActivityEntry, 'at'>
-  | Omit<TrustedReplyEntry, 'at'>;
+  | Omit<TrustedReplyEntry, 'at'>
+  | Omit<RouteNudgeEntry, 'at'>;
 
 let writeQueue: Promise<unknown> = Promise.resolve();
 

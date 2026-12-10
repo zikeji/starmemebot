@@ -34,6 +34,8 @@ export interface BotConfig {
   selfLearningFile: string;
   /** JSON file backing the temporary facts admins set with /temporary-facts. */
   temporaryFactsFile: string;
+  /** Forum channel IDs holding StarBot report tickets; routes posted there without a description get a nudge. */
+  reportForumIds: string[];
 }
 
 export function loadConfig(): BotConfig {
@@ -70,6 +72,7 @@ export function loadConfig(): BotConfig {
     botMaintainerIds: parseIdList(process.env.BOT_MAINTAINER_IDS),
     selfLearningFile: process.env.SELF_LEARNING_FILE || 'data/self-learning.jsonl',
     temporaryFactsFile: process.env.TEMPORARY_FACTS_FILE || 'data/temporary-facts.json',
+    reportForumIds: parseIdList(process.env.REPORT_FORUM_IDS),
   };
 }
 
