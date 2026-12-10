@@ -40,9 +40,8 @@ export async function complete(
 ): Promise<ChatCompletionResponse> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? LLM_TIMEOUT_MS);
-  let res: Response;
   try {
-    res = await fetch(`${endpoint}/chat/completions`, {
+    const res = await fetch(`${endpoint}/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -58,12 +57,12 @@ export async function complete(
       }),
       signal: controller.signal,
     });
+    if (!res.ok) {
+      const body = await res.text();
+      throw Object.assign(new Error(`API error ${res.status}: ${body}`), { status: res.status });
+    }
+    return (await res.json()) as ChatCompletionResponse;
   } finally {
     clearTimeout(timeout);
   }
-  if (!res.ok) {
-    const body = await res.text();
-    throw Object.assign(new Error(`API error ${res.status}: ${body}`), { status: res.status });
-  }
-  return (await res.json()) as ChatCompletionResponse;
 }

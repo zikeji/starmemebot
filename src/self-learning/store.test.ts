@@ -77,11 +77,14 @@ describe('self-learning store', () => {
     expect(text).toContain('they can also use /share-route');
   });
 
-  it('exports route detail nudges with what came with the route', async () => {
-    await appendEntry({ ...base, kind: 'route-nudge', messageId: 'n1', triggerMessageId: 't9', submitterId: 'u3', details: 'No additional info' });
+  it('exports route detail checks with outcome, reason and text', async () => {
+    const nudge = { ...base, kind: 'route-nudge' as const, triggerMessageId: 't9', submitterId: 'u3', ticketTitle: 'Bug Report - Longitudinal', details: 'No additional info' };
+    await appendEntry({ ...nudge, outcome: 'posted', messageId: 'n1', text: '<@u3> roughly when did it brake?', reason: null });
+    await appendEntry({ ...nudge, outcome: 'silent', messageId: null, text: null, reason: 'a helper asked for this exact drive' });
     const text = buildExport(await readEntries());
-    expect(text).toContain('Route detail nudges: 1');
-    expect(text).toContain('asked u3 https://discord.com/channels/g/c/t9');
-    expect(text).toContain('No additional info');
+    expect(text).toContain('Route detail checks: 2 (posted 1, fallback 0, silent 1');
+    expect(text).toContain('posted for u3 in "Bug Report - Longitudinal" https://discord.com/channels/g/c/t9');
+    expect(text).toContain('roughly when did it brake?');
+    expect(text).toContain('Reason: a helper asked for this exact drive');
   });
 });
