@@ -49,7 +49,8 @@ export function sanitizeNudge(raw: string): { text: string } | { reason: string 
     .trim();
   if (!text) return { reason: 'empty after cleanup' };
   if (/<@[!&]?\d+>|@everyone|@here|@submitter/i.test(text)) return { reason: 'contains a mention' };
-  if (/https?:\/\/|\bwww\./i.test(text)) return { reason: 'contains a link' };
+  if (/@someone\b/i.test(text)) return { reason: 'contains a mention' };
+  if (/https?:\/\/|\bwww\.|discord(?:app)?\.(?:gg|com\/invite)\//i.test(text)) return { reason: 'contains a link' };
   if (text.length > MAX_NUDGE_CHARS) return { reason: 'too long' };
   if (!saysSomething(text)) return { reason: 'says nothing' };
   return { text };
@@ -85,7 +86,7 @@ export async function decideRouteNudge(ticketContext: string): Promise<NudgeDeci
   }
   const raw = typeof choice.message.content === 'string' ? choice.message.content : '';
   if (!raw.trim()) throw new Error('Route nudge came back empty');
-  if (!dropSilentLines(raw)) return { kind: 'silent', reason: 'wrote stay_silent as text' };
+  if (/\bstay_silent\b/i.test(raw) || !dropSilentLines(raw)) return { kind: 'silent', reason: `wrote stay_silent as text: ${raw.trim().slice(0, 200)}` };
   const cleaned = sanitizeNudge(raw);
   if ('reason' in cleaned) return { kind: 'rejected', text: raw.trim(), reason: cleaned.reason };
   return { kind: 'ask', text: cleaned.text };

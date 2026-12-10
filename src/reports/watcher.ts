@@ -11,6 +11,7 @@ import {
   nudgeText,
   precheck,
   routeSubmission,
+  submitterText,
   type LaterMessage,
   type RouteSubmission,
 } from './route-details.js';
@@ -52,7 +53,8 @@ export async function observeReportMessage(message: Message, client: Client): Pr
   if (!submitter || submitter.roles.cache.some((r) => trustedRoleIds.includes(r.id))) return;
 
   const key = `${channel.id}:${submission.submitterId}`;
-  if (inFlight.has(key) || (await nudged.get(key).catch(() => undefined))) return;
+  if (await nudged.get(key).catch(() => undefined)) return;
+  if (inFlight.has(key)) return;
   const earlier = pending.get(key);
   if (earlier) clearTimeout(earlier.timer);
   const next: PendingNudge = {
@@ -70,40 +72,44 @@ export async function observeReportMessage(message: Message, client: Client): Pr
   pending.set(key, next);
 }
 
-async function runNudge(key: string, nudge: PendingNudge, client: Client): Promise<void> {
-  const channel = nudge.trigger.channel as ThreadChannel;
-  const guild = nudge.trigger.guild;
-  if (!guild || !channel.isSendable() || (await nudged.get(key).catch(() => undefined))) return;
-  const { submission } = nudge;
-  const record = (outcome: RouteNudgeOutcome, extra: { text?: string | null; reason?: string | null; messageId?: string | null } = {}) =>
+async function runNudge(key: string, first: PendingNudge, client: Client): Promise<void> {
+  const guild = first.trigger.guild;
+  const channel = (await first.trigger.channel.fetch().catch(() => null)) as ThreadChannel | null;
+  if (!guild || !channel || !canPost(channel) || (await nudged.get(key).catch(() => undefined))) return;
+
+  const fetched: Message[] = [...(await channel.messages.fetch({ limit: THREAD_FETCH_LIMIT })).values()].sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+  const live = await liveTriggers(channel, fetched, first);
+  if (!live) return;
+  const { trigger, submission } = live;
+  const record = (outcome: RouteNudgeOutcome, extra: { text?: string | null; reason?: string | null; messageId?: string | null; details?: string } = {}) =>
     appendEntry({
       kind: 'route-nudge',
       outcome,
       guildId: guild.id,
       channelId: channel.id,
       messageId: extra.messageId ?? null,
-      triggerMessageId: nudge.trigger.id,
+      triggerMessageId: trigger.id,
       submitterId: submission.submitterId,
       ticketTitle: channel.name,
-      details: submission.details.slice(0, 1000),
+      details: (extra.details ?? submission.details).slice(0, 1000),
       text: extra.text ?? null,
       reason: extra.reason ?? null,
     }).catch((err) => log.error({ err }, 'Failed to record route detail nudge'));
 
-  const fetched = await channel.messages.fetch({ limit: THREAD_FETCH_LIMIT });
-  const recent = [...fetched.values()].filter((m) => !isUserDenylisted(m.author.id)).sort((a, b) => a.createdTimestamp - b.createdTimestamp);
-  if (!recent.some((m) => m.id === nudge.trigger.id)) recent.unshift(nudge.trigger as Message<true>);
+  const recent = fetched.filter((m) => !hidesDenylisted(m));
+  if (!recent.some((m) => m.id === trigger.id)) recent.unshift(trigger);
   const trusted = await trustedAuthors(guild, recent);
-  const later = toLater(recent.filter((m) => m.createdTimestamp > nudge.trigger.createdTimestamp && !nudge.triggerIds.includes(m.id)), trusted);
+  const later = toLater(recent.filter((m) => m.createdTimestamp > trigger.createdTimestamp && !first.triggerIds.includes(m.id)), trusted);
 
   const verdict = precheck(submission, later);
   if (verdict !== 'ask') {
     log.info({ threadId: channel.id, verdict }, 'No route detail nudge needed');
-    await record(verdict);
+    await record(verdict, { details: submitterText(submission, later) });
     return;
   }
 
-  const starter = await channel.fetchStarterMessage().catch(() => null);
+  const fetchedStarter = await channel.fetchStarterMessage().catch(() => null);
+  const starter = fetchedStarter && !hidesDenylisted(fetchedStarter) ? fetchedStarter : null;
   const speakerOf = (m: Message): Speaker =>
     m.author.id === client.user?.id ? 'Rebecca'
       : m.author.bot ? 'StarBot'
@@ -119,8 +125,8 @@ async function runNudge(key: string, nudge: PendingNudge, client: Client): Promi
     title: channel.name,
     tags: appliedTagNames(channel),
     starter: starter ? toContext(starter) : null,
-    thread: recent.filter((m) => m.id !== starter?.id).map(toContext),
-    triggerIds: nudge.triggerIds,
+    thread: recent.filter((m) => m.id !== fetchedStarter?.id).map(toContext),
+    triggerIds: first.triggerIds,
     submitterId: submission.submitterId,
   });
 
@@ -134,6 +140,7 @@ async function runNudge(key: string, nudge: PendingNudge, client: Client): Promi
 
   let outcome: RouteNudgeOutcome;
   let text: string;
+  let reason: string | null = null;
   if (decision.kind === 'ask') {
     outcome = 'posted';
     text = `<@${submission.submitterId}> ${decision.text}`;
@@ -143,31 +150,84 @@ async function runNudge(key: string, nudge: PendingNudge, client: Client): Promi
   } else if (isEmptyRoute(submission, later)) {
     outcome = 'fallback';
     text = nudgeText(submission.submitterId);
+    reason = `model ${decision.kind}: ${decision.reason}${'text' in decision ? `; draft: ${decision.text}` : ''}`;
   } else {
     await record(decision.kind, { text: 'text' in decision ? decision.text : null, reason: decision.reason });
     return;
   }
 
-  const lastSeenId = recent.at(-1)?.id ?? nudge.trigger.id;
+  const lastSeenId = fetched.at(-1)?.id ?? trigger.id;
   const newer = [...(await channel.messages.fetch({ after: lastSeenId, limit: RECHECK_FETCH_LIMIT }).catch(() => new Map<string, Message>())).values()];
   const newerTrusted = await trustedAuthors(guild, newer);
   if (newer.some((m) => !m.author.bot && newerTrusted.has(m.author.id))) {
     await record('trusted-cancelled', { text, reason: 'a trusted member posted while the nudge was being written' });
     return;
   }
-  if (newer.some((m) => m.author.id === submission.submitterId)) {
+  if (newer.some((m) => m.author.id === submission.submitterId || submissionOf(m)?.submitterId === submission.submitterId)) {
     await record('superseded', { text, reason: 'the submitter posted while the nudge was being written' });
     return;
   }
+  const current = (await channel.fetch().catch(() => null)) as ThreadChannel | null;
+  if (!current || !canPost(current)) {
+    await record('error', { text, reason: 'the ticket was closed or Rebecca cannot post in it' });
+    return;
+  }
 
-  const sent = await channel.send({
-    content: text.slice(0, 2000),
-    allowedMentions: { parse: [], users: [submission.submitterId] },
-    flags: MessageFlags.SuppressEmbeds,
-  });
+  let sent: Message;
+  try {
+    sent = await current.send({
+      content: text.slice(0, 2000),
+      allowedMentions: { parse: [], users: [submission.submitterId] },
+      flags: MessageFlags.SuppressEmbeds,
+    });
+  } catch (err) {
+    log.error({ err, threadId: channel.id }, 'Failed to post route detail nudge');
+    await record('error', { text, reason: `send failed: ${err instanceof Error ? err.message : String(err)}` });
+    return;
+  }
   await nudged.set(key, true).catch((err) => log.warn({ err }, 'Failed to remember route detail nudge'));
   log.info({ threadId: channel.id, submitterId: submission.submitterId, outcome }, 'Asked for route details');
-  await record(outcome, { text: sent.content, reason: 'reason' in decision ? decision.reason : null, messageId: sent.id });
+  await record(outcome, { text: sent.content, reason: reason ?? ('reason' in decision ? decision.reason : null), messageId: sent.id });
+}
+
+function canPost(channel: ThreadChannel): boolean {
+  return !channel.archived && !channel.locked && channel.sendable;
+}
+
+function submissionOf(m: Message): RouteSubmission | null {
+  return routeSubmission({
+    authorId: m.author.id,
+    bot: m.author.bot,
+    content: m.content,
+    embeds: m.embeds.map((e) => ({ title: e.title, description: e.description, fields: e.fields })),
+  });
+}
+
+async function liveTriggers(
+  channel: ThreadChannel,
+  fetched: Message[],
+  first: PendingNudge,
+): Promise<{ trigger: Message; submission: RouteSubmission } | null> {
+  const messages: Message[] = [];
+  for (const id of first.triggerIds) {
+    const message = fetched.find((m) => m.id === id) ?? (await channel.messages.fetch(id).catch(() => null));
+    if (message) messages.push(message);
+  }
+  const submissions = messages
+    .map((m) => ({ message: m, submission: submissionOf(m) }))
+    .filter((s): s is { message: Message; submission: RouteSubmission } => s.submission?.submitterId === first.submission.submitterId);
+  if (submissions.length === 0) return null;
+  return {
+    trigger: submissions[0].message,
+    submission: submissions.slice(1).reduce((merged, s) => mergeSubmissions(merged, s.submission), submissions[0].submission),
+  };
+}
+
+function hidesDenylisted(m: Message): boolean {
+  if (isUserDenylisted(m.author.id)) return true;
+  if (!m.author.bot) return false;
+  const text = [m.content, ...m.embeds.flatMap((e) => [e.description ?? '', ...e.fields.map((f) => f.value)])].join(' ');
+  return [...text.matchAll(/<@!?(\d+)>/g)].some(([, id]) => isUserDenylisted(id));
 }
 
 function toLater(messages: Message[], trusted: Set<string>): LaterMessage[] {
@@ -176,8 +236,9 @@ function toLater(messages: Message[], trusted: Set<string>): LaterMessage[] {
 
 async function trustedAuthors(guild: Guild, messages: Message[]): Promise<Set<string>> {
   const { trustedRoleIds } = loadConfig();
-  const ids = [...new Set(messages.filter((m) => !m.author.bot).map((m) => m.author.id))];
   const trusted = new Set<string>();
+  if (trustedRoleIds.length === 0) return trusted;
+  const ids = [...new Set(messages.filter((m) => !m.author.bot).map((m) => m.author.id))];
   for (const id of ids) {
     const member = guild.members.cache.get(id) ?? (await guild.members.fetch(id).catch(() => null));
     if (member?.roles.cache.some((r) => trustedRoleIds.includes(r.id))) trusted.add(id);

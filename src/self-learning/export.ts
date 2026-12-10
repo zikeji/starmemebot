@@ -102,7 +102,7 @@ function formatActivity(e: ActivityEntry): string {
 function formatRouteNudge(e: RouteNudgeEntry): string {
   const lines = [`- ${e.at} ${e.outcome} for ${e.submitterId} in "${e.ticketTitle}" ${jumpLink({ ...e, messageId: e.triggerMessageId })}`];
   if (e.details.trim()) lines.push('  What came with the route:', indent(e.details));
-  if (e.reason) lines.push(`  Reason: ${e.reason}`);
+  if (e.reason) lines.push(`  Reason: ${e.reason.replace(/\s+/g, ' ')}`);
   if (e.text) lines.push('  Text:', indent(e.text));
   return lines.join('\n');
 }

@@ -1,6 +1,6 @@
 const ROUTE_ID = /[a-f0-9]{16}(?:[/|]|%7C)[a-f0-9]{8}--[a-f0-9]{10}(?:\/\d+){0,2}/gi;
 const TRACKER_FIELD_PREFIX = '[Mods Route Tracker →]';
-const STARBOT_EMPTY_DETAILS = /^no additional info$/i;
+const STARBOT_EMPTY_DETAILS = /^\s*no additional info\s*$/gim;
 const LONE_MENTION = /^<@!?(\d+)>$/;
 export const DESCRIBED_WORDS = 25;
 const EMPTY_WORDS = 2;
@@ -38,8 +38,7 @@ export function detailWords(text: string): number {
     .replace(ROUTE_ID, ' ')
     .replace(/\*\*\[Route \d+\]\*\*/g, ' ')
     .replace(/<[@#][!&]?\d+>/g, ' ')
-    .trim();
-  if (STARBOT_EMPTY_DETAILS.test(stripped)) return 0;
+    .replace(STARBOT_EMPTY_DETAILS, ' ');
   return (stripped.match(/[\p{L}\p{N}']+/gu) ?? []).length;
 }
 
@@ -57,9 +56,13 @@ function starbotAdditionalReport(message: MessageLike): RouteSubmission | null {
   return isAdditionalReport ? { submitterId, details: embed.description ?? '' } : null;
 }
 
-export function submitterWords(submission: RouteSubmission, later: LaterMessage[]): number {
+export function submitterText(submission: RouteSubmission, later: LaterMessage[]): string {
   const followUps = later.filter((m) => m.authorId === submission.submitterId && !m.bot).map((m) => m.content);
-  return detailWords([submission.details, ...followUps].join('\n'));
+  return [submission.details, ...followUps].join('\n');
+}
+
+export function submitterWords(submission: RouteSubmission, later: LaterMessage[]): number {
+  return detailWords(submitterText(submission, later));
 }
 
 export function precheck(submission: RouteSubmission, later: LaterMessage[]): Precheck {

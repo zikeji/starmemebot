@@ -34,6 +34,7 @@ describe('detailWords', () => {
     expect(detailWords(`${ROUTE} here you go`)).toBe(3);
     expect(detailWords('**[Route 2]** same issue again')).toBe(3);
     expect(detailWords(`https://connect.comma.ai/${ROUTE}/120/180 <@1>`)).toBe(0);
+    expect(detailWords('No additional info\nNo additional info\nthanks')).toBe(1);
   });
 });
 
@@ -50,9 +51,10 @@ describe('precheck', () => {
     expect(precheck({ submitterId: '42', details: words(DESCRIBED_WORDS) }, [])).toBe('described');
     const later = [
       { authorId: '42', bot: false, trusted: false, content: words(15) },
-      { authorId: '42', bot: false, trusted: false, content: words(10) },
+      { authorId: '42', bot: false, trusted: false, content: words(DESCRIBED_WORDS - 15) },
     ];
     expect(precheck(empty, later)).toBe('described');
+    expect(precheck(empty, [{ authorId: '42', bot: false, trusted: false, content: words(DESCRIBED_WORDS - 1) }])).toBe('ask');
   });
 
   it('leaves it to a helper who already posted', () => {
@@ -73,6 +75,8 @@ describe('isEmptyRoute', () => {
     expect(isEmptyRoute({ submitterId: '42', details: 'No additional info' }, [])).toBe(true);
     expect(isEmptyRoute({ submitterId: '42', details: `${ROUTE} here` }, [])).toBe(true);
     expect(isEmptyRoute({ submitterId: '42', details: 'same issue again' }, [])).toBe(false);
+    const merged = mergeSubmissions({ submitterId: '42', details: 'No additional info' }, { submitterId: '42', details: 'No additional info' });
+    expect(isEmptyRoute(merged, [])).toBe(true);
   });
 });
 

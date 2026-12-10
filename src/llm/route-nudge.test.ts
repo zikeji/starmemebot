@@ -29,8 +29,10 @@ describe('decideRouteNudge', () => {
     expect(await decideRouteNudge('ctx')).toEqual({ kind: 'silent', reason: 'they explained it above' });
   });
 
-  it('treats stay_silent written as text as silence', async () => {
+  it('treats stay_silent written as text as silence, arguments included', async () => {
     modelReturns('stop', { role: 'assistant', content: 'stay_silent()' });
+    expect((await decideRouteNudge('ctx')).kind).toBe('silent');
+    modelReturns('stop', { role: 'assistant', content: 'stay_silent({"reason": "they already explained it above"})' });
     expect((await decideRouteNudge('ctx')).kind).toBe('silent');
   });
 
@@ -56,5 +58,7 @@ describe('sanitizeNudge', () => {
     expect(sanitizeNudge('see https://firestar.link/logs for what to send')).toEqual({ reason: 'contains a link' });
     expect(sanitizeNudge('hey @everyone what happened here')).toEqual({ reason: 'contains a mention' });
     expect(sanitizeNudge('what happened '.repeat(40))).toEqual({ reason: 'too long' });
+    expect(sanitizeNudge('join discord.gg/abcdef for faster help')).toEqual({ reason: 'contains a link' });
+    expect(sanitizeNudge('please ask @someone what happened here')).toEqual({ reason: 'contains a mention' });
   });
 });
