@@ -2,7 +2,8 @@ const ROUTE_ID = /[a-f0-9]{16}(?:[/|]|%7C)[a-f0-9]{8}--[a-f0-9]{10}(?:\/\d+){0,2
 const TRACKER_FIELD_PREFIX = '[Mods Route Tracker →]';
 const STARBOT_EMPTY_DETAILS = /^no additional info$/i;
 const LONE_MENTION = /^<@!?(\d+)>$/;
-const MIN_DETAIL_WORDS = 6;
+export const DESCRIBED_WORDS = 25;
+const EMPTY_WORDS = 2;
 
 export interface RouteSubmission {
   submitterId: string;
@@ -29,6 +30,8 @@ export interface LaterMessage {
   content: string;
 }
 
+export type Precheck = 'trusted-cancelled' | 'described' | 'ask';
+
 export function detailWords(text: string): number {
   const stripped = text
     .replace(/https?:\/\/\S+/g, ' ')
@@ -38,10 +41,6 @@ export function detailWords(text: string): number {
     .trim();
   if (STARBOT_EMPTY_DETAILS.test(stripped)) return 0;
   return (stripped.match(/[\p{L}\p{N}']+/gu) ?? []).length;
-}
-
-export function describesDrive(text: string): boolean {
-  return detailWords(text) >= MIN_DETAIL_WORDS;
 }
 
 export function routeSubmission(message: MessageLike): RouteSubmission | null {
@@ -58,11 +57,22 @@ function starbotAdditionalReport(message: MessageLike): RouteSubmission | null {
   return isAdditionalReport ? { submitterId, details: embed.description ?? '' } : null;
 }
 
-export function needsNudge(submission: RouteSubmission, later: LaterMessage[]): boolean {
-  if (describesDrive(submission.details)) return false;
-  if (later.some((m) => m.trusted && !m.bot)) return false;
-  const followUp = later.filter((m) => m.authorId === submission.submitterId && !m.bot).map((m) => m.content).join('\n');
-  return !describesDrive(followUp);
+export function submitterWords(submission: RouteSubmission, later: LaterMessage[]): number {
+  const followUps = later.filter((m) => m.authorId === submission.submitterId && !m.bot).map((m) => m.content);
+  return detailWords([submission.details, ...followUps].join('\n'));
+}
+
+export function precheck(submission: RouteSubmission, later: LaterMessage[]): Precheck {
+  if (later.some((m) => m.trusted && !m.bot)) return 'trusted-cancelled';
+  return submitterWords(submission, later) >= DESCRIBED_WORDS ? 'described' : 'ask';
+}
+
+export function isEmptyRoute(submission: RouteSubmission, later: LaterMessage[]): boolean {
+  return submitterWords(submission, later) <= EMPTY_WORDS;
+}
+
+export function mergeSubmissions(first: RouteSubmission, next: RouteSubmission): RouteSubmission {
+  return { submitterId: first.submitterId, details: [first.details, next.details].filter((d) => d.trim()).join('\n') };
 }
 
 export function nudgeText(submitterId: string): string {

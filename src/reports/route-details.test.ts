@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describesDrive, needsNudge, nudgeText, routeSubmission, type MessageLike } from './route-details.js';
+import { DESCRIBED_WORDS, detailWords, isEmptyRoute, mergeSubmissions, nudgeText, precheck, routeSubmission, type MessageLike } from './route-details.js';
 
 const ROUTE = 'a2a0ccea32023010/00000123--4ad5bc1a2e';
 const TRACKER = { value: '[Mods Route Tracker →](https://discord.com/channels/1/2/3)' };
@@ -28,49 +28,57 @@ describe('routeSubmission', () => {
   });
 });
 
-describe('describesDrive', () => {
-  it('does not count routes, links, labels or StarBot filler as a description', () => {
-    expect(describesDrive('No additional info')).toBe(false);
-    expect(describesDrive(`${ROUTE} here you go`)).toBe(false);
-    expect(describesDrive('**[Route 2]** same issue again')).toBe(false);
-    expect(describesDrive(`https://connect.comma.ai/${ROUTE}/120/180 <@1>`)).toBe(false);
-  });
-
-  it('accepts a sentence about the drive', () => {
-    expect(describesDrive(`${ROUTE} braked hard at a green light around minute 5`)).toBe(true);
+describe('detailWords', () => {
+  it('does not count routes, links, labels or StarBot filler', () => {
+    expect(detailWords('No additional info')).toBe(0);
+    expect(detailWords(`${ROUTE} here you go`)).toBe(3);
+    expect(detailWords('**[Route 2]** same issue again')).toBe(3);
+    expect(detailWords(`https://connect.comma.ai/${ROUTE}/120/180 <@1>`)).toBe(0);
   });
 });
 
-describe('needsNudge', () => {
+describe('precheck', () => {
   const empty = { submitterId: '42', details: 'No additional info' };
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ');
 
-  it('nudges when nobody explains the route', () => {
-    expect(needsNudge(empty, [])).toBe(true);
-    expect(needsNudge(empty, [{ authorId: '42', bot: false, trusted: false, content: 'there it is' }])).toBe(true);
+  it('hands short or empty routes to the model', () => {
+    expect(precheck(empty, [])).toBe('ask');
+    expect(precheck({ submitterId: '42', details: 'here you go, hope this helps, thanks for looking into it' }, [])).toBe('ask');
   });
 
-  it('stays quiet when the route came with details', () => {
-    expect(needsNudge({ submitterId: '42', details: 'it phantom braked twice near the end of the drive' }, [])).toBe(false);
-  });
-
-  it('stays quiet when they explain it afterwards, across messages', () => {
+  it('skips the model once the submitter wrote enough, across messages', () => {
+    expect(precheck({ submitterId: '42', details: words(DESCRIBED_WORDS) }, [])).toBe('described');
     const later = [
-      { authorId: '42', bot: false, trusted: false, content: 'it braked hard' },
-      { authorId: '42', bot: false, trusted: false, content: 'about 12 minutes in' },
+      { authorId: '42', bot: false, trusted: false, content: words(15) },
+      { authorId: '42', bot: false, trusted: false, content: words(10) },
     ];
-    expect(needsNudge(empty, later)).toBe(false);
+    expect(precheck(empty, later)).toBe('described');
   });
 
   it('leaves it to a helper who already posted', () => {
-    expect(needsNudge(empty, [{ authorId: '9', bot: false, trusted: true, content: 'what happened?' }])).toBe(false);
+    expect(precheck(empty, [{ authorId: '9', bot: false, trusted: true, content: 'what happened?' }])).toBe('trusted-cancelled');
   });
 
-  it('ignores other bots and other people', () => {
+  it('does not count other people or bots as the submitter explaining', () => {
     const later = [
-      { authorId: 'starbot', bot: true, trusted: false, content: 'The report is now marked WAITING FOR DEV, a long message' },
-      { authorId: '8', bot: false, trusted: false, content: 'I have the same problem on my car every single day' },
+      { authorId: 'starbot', bot: true, trusted: false, content: words(40) },
+      { authorId: '8', bot: false, trusted: false, content: words(40) },
     ];
-    expect(needsNudge(empty, later)).toBe(true);
+    expect(precheck(empty, later)).toBe('ask');
+  });
+});
+
+describe('isEmptyRoute', () => {
+  it('is true only when almost nothing came with the route', () => {
+    expect(isEmptyRoute({ submitterId: '42', details: 'No additional info' }, [])).toBe(true);
+    expect(isEmptyRoute({ submitterId: '42', details: `${ROUTE} here` }, [])).toBe(true);
+    expect(isEmptyRoute({ submitterId: '42', details: 'same issue again' }, [])).toBe(false);
+  });
+});
+
+describe('mergeSubmissions', () => {
+  it('keeps what came with each route', () => {
+    expect(mergeSubmissions({ submitterId: '42', details: 'a' }, { submitterId: '42', details: 'b' })).toEqual({ submitterId: '42', details: 'a\nb' });
   });
 });
 

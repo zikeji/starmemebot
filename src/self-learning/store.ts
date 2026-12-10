@@ -55,12 +55,26 @@ export interface TrustedReplyEntry extends EntryBase {
   rebeccaText: string;
 }
 
+export type RouteNudgeOutcome =
+  | 'posted'
+  | 'fallback'
+  | 'silent'
+  | 'described'
+  | 'rejected'
+  | 'error'
+  | 'trusted-cancelled'
+  | 'superseded';
+
 export interface RouteNudgeEntry extends EntryBase {
   kind: 'route-nudge';
-  messageId: string;
+  outcome: RouteNudgeOutcome;
+  messageId: string | null;
   triggerMessageId: string;
   submitterId: string;
+  ticketTitle: string;
   details: string;
+  text: string | null;
+  reason: string | null;
 }
 
 export type SelfLearningEntry = AdminCorrectionEntry | FeedbackEntry | ActivityEntry | TrustedReplyEntry | RouteNudgeEntry;
