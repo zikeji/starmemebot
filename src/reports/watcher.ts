@@ -104,10 +104,7 @@ function recordNudge(
   extra: { text?: string | null; reason?: string | null; messageId?: string | null; details?: string } = {},
 ): Promise<void> {
   const cap = (value: string | null | undefined) => (value == null ? null : value.slice(0, MAX_LOGGED_CHARS));
-  log.info(
-    { threadId: base.channelId, triggerMessageId: base.triggerMessageId, outcome, reason: cap(extra.reason) },
-    'Route detail nudge outcome',
-  );
+  log.info({ threadId: base.channelId, triggerMessageId: base.triggerMessageId, outcome }, 'Route detail nudge outcome');
   return appendEntry({
     kind: 'route-nudge',
     outcome,
@@ -203,10 +200,13 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
     }
   };
   let decision = await decide();
-  if (decision.kind === 'silent' && empty) {
-    const firstReason = decision.reason;
-    decision = await decide(firstReason);
-    if (decision.kind === 'silent') decision = { kind: 'silent', reason: `${firstReason} (rechecked: ${decision.reason})` };
+  let firstSilentReason: string | null = null;
+  if (decision.kind === 'silent' && empty && !queuedWhileRunning.has(key)) {
+    firstSilentReason = decision.reason;
+    const recheck = await decide(firstSilentReason);
+    if (recheck.kind === 'silent') decision = { kind: 'silent', reason: `${firstSilentReason} (rechecked: ${recheck.reason})` };
+    else if (recheck.kind === 'error') decision = { kind: 'silent', reason: `${firstSilentReason} (recheck failed: ${recheck.reason})` };
+    else decision = recheck;
   }
 
   let outcome: RouteNudgeOutcome;
@@ -221,7 +221,7 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
   } else if (empty) {
     outcome = 'fallback';
     text = nudgeText(submission.submitterId);
-    reason = `model ${decision.kind}: ${decision.reason}${'text' in decision ? `; draft: ${decision.text}` : ''}`;
+    reason = `${firstSilentReason ? `first silent: ${firstSilentReason}; ` : ''}model ${decision.kind}: ${decision.reason}${'text' in decision ? `; draft: ${decision.text}` : ''}`;
   } else {
     await record(decision.kind, { text: 'text' in decision ? decision.text : null, reason: decision.reason });
     return false;

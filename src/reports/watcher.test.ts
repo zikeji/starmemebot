@@ -147,6 +147,31 @@ describe('observeReportMessage', () => {
     expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'a helper asked for this exact route (rechecked: still a reference route)' }]);
   });
 
+  it('keeps the first silence when the recheck fails, instead of posting the fallback', async () => {
+    const t = makeThread();
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'a helper asked for this exact route' })
+      .mockRejectedValueOnce(new Error('API error 429'));
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(t.sent).toEqual([]);
+    expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'a helper asked for this exact route (recheck failed: API error 429)' }]);
+  });
+
+  it('posts the fallback when the recheck tries to ask but its text is rejected, keeping the first reason', async () => {
+    const t = makeThread();
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'I need to ask about the wobble' })
+      .mockResolvedValueOnce({ kind: 'rejected', text: 'Ask <@7> about it', reason: 'contains a mention' });
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(t.sent[0]).toMatch(/^<@42> thanks for the route!/);
+    expect(recorded[0].outcome).toBe('fallback');
+    expect(recorded[0].reason).toContain('first silent: I need to ask about the wobble');
+  });
+
   it('does not recheck silence on a route that came with a description', async () => {
     const t = makeThread();
     decide.mockResolvedValue({ kind: 'silent', reason: 'they explained it' });
