@@ -11,7 +11,7 @@ vi.stubEnv('TRUSTED_ROLE_IDS', 'sage');
 const decide = vi.fn();
 const recorded: Array<{ outcome: string; reason: string | null }> = [];
 
-vi.mock('../llm/route-nudge.js', () => ({ decideRouteNudge: (ctx: string) => decide(ctx) }));
+vi.mock('../llm/route-nudge.js', () => ({ decideRouteNudge: (ctx: string, recheck?: string) => decide(ctx, recheck) }));
 vi.mock('../llm/tools.js', () => ({ isDenylistedWithAncestors: async () => false }));
 vi.mock('../self-learning/store.js', () => ({
   appendEntry: async (entry: { outcome: string; reason: string | null }) => {
@@ -119,6 +119,67 @@ describe('observeReportMessage', () => {
     await settle();
     expect(t.sent).toEqual(['<@42> Roughly when did it brake?']);
     expect(recorded.map((r) => r.outcome)).toEqual(['posted']);
+  });
+
+  it('rechecks a silent decision on an empty route and posts the ask it then writes', async () => {
+    const t = makeThread();
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'I need to ask whether the wobble returned' })
+      .mockResolvedValueOnce({ kind: 'ask', text: 'Did the wobble come back?' });
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(decide).toHaveBeenCalledTimes(2);
+    expect(decide.mock.calls[1][1]).toBe('I need to ask whether the wobble returned');
+    expect(t.sent).toEqual(['<@42> Did the wobble come back?']);
+    expect(recorded.map((r) => r.outcome)).toEqual(['posted']);
+  });
+
+  it('stays silent on an empty route only when the recheck agrees, keeping both reasons', async () => {
+    const t = makeThread();
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'a helper asked for this exact route' })
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'still a reference route' });
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(t.sent).toEqual([]);
+    expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'a helper asked for this exact route (rechecked: still a reference route)' }]);
+  });
+
+  it('keeps the first silence when the recheck fails, instead of posting the fallback', async () => {
+    const t = makeThread();
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'a helper asked for this exact route' })
+      .mockRejectedValueOnce(new Error('API error 429'));
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(t.sent).toEqual([]);
+    expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'a helper asked for this exact route (recheck failed: API error 429)' }]);
+  });
+
+  it('posts the fallback when the recheck tries to ask but its text is rejected, keeping the first reason', async () => {
+    const t = makeThread();
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'I need to ask about the wobble' })
+      .mockResolvedValueOnce({ kind: 'rejected', text: 'Ask <@7> about it', reason: 'contains a mention' });
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(t.sent[0]).toMatch(/^<@42> thanks for the route!/);
+    expect(recorded[0].outcome).toBe('fallback');
+    expect(recorded[0].reason).toContain('first silent: I need to ask about the wobble');
+  });
+
+  it('does not recheck silence on a route that came with a description', async () => {
+    const t = makeThread();
+    decide.mockResolvedValue({ kind: 'silent', reason: 'they explained it' });
+    await share(t, `${ROUTE} braked hard at the light about five minutes in`);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(recorded.map((r) => r.outcome)).toEqual(['silent']);
   });
 
   it('falls back to the fixed ask when the model fails on an empty route', async () => {
