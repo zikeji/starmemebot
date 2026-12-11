@@ -104,6 +104,10 @@ function recordNudge(
   extra: { text?: string | null; reason?: string | null; messageId?: string | null; details?: string } = {},
 ): Promise<void> {
   const cap = (value: string | null | undefined) => (value == null ? null : value.slice(0, MAX_LOGGED_CHARS));
+  log.info(
+    { threadId: base.channelId, triggerMessageId: base.triggerMessageId, outcome, reason: cap(extra.reason) },
+    'Route detail nudge outcome',
+  );
   return appendEntry({
     kind: 'route-nudge',
     outcome,
@@ -189,12 +193,20 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
     submitterId: submission.submitterId,
   });
 
-  let decision: NudgeDecision | { kind: 'error'; reason: string };
-  try {
-    decision = await decideRouteNudge(context);
-  } catch (err) {
-    log.error({ err, threadId: channel.id }, 'Route nudge LLM call failed');
-    decision = { kind: 'error', reason: err instanceof Error ? err.message : String(err) };
+  const empty = isEmptyRoute(submission, submitterSaid);
+  const decide = async (recheckSilentReason?: string): Promise<NudgeDecision | { kind: 'error'; reason: string }> => {
+    try {
+      return await decideRouteNudge(context, recheckSilentReason);
+    } catch (err) {
+      log.error({ err, threadId: channel.id }, 'Route nudge LLM call failed');
+      return { kind: 'error', reason: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  let decision = await decide();
+  if (decision.kind === 'silent' && empty) {
+    const firstReason = decision.reason;
+    decision = await decide(firstReason);
+    if (decision.kind === 'silent') decision = { kind: 'silent', reason: `${firstReason} (rechecked: ${decision.reason})` };
   }
 
   let outcome: RouteNudgeOutcome;
@@ -206,7 +218,7 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
   } else if (decision.kind === 'silent') {
     await record('silent', { reason: decision.reason });
     return false;
-  } else if (isEmptyRoute(submission, submitterSaid)) {
+  } else if (empty) {
     outcome = 'fallback';
     text = nudgeText(submission.submitterId);
     reason = `model ${decision.kind}: ${decision.reason}${'text' in decision ? `; draft: ${decision.text}` : ''}`;

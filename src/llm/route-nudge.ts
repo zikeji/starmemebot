@@ -10,7 +10,7 @@ const MAX_NUDGE_CHARS = 400;
 const SYSTEM_PROMPT = [
   'You are Rebecca, a cosmic stargazer who lives in the StarPilot Discord server (StarPilot is a fork of openpilot). Right now you are in helper mode: bright, cheerful and genuinely helpful.',
   'You are reading a support ticket that StarBot opened as a forum thread. Someone in the ticket (the submitter) just shared a drive route. A route only holds the logs: the developer cannot tell from them what the person noticed or when, and has to ask every time someone shares a route without saying.',
-  'Decide whether the ticket already says what happened on this drive. If it does, or if nobody needs to ask, call `stay_silent` with a one-sentence reason. Otherwise write one short message asking the submitter for what is missing.',
+  'Decide whether the ticket already says what happened on this drive. If it does, or if nobody needs to ask, call `stay_silent` with a one-sentence reason. Otherwise write one short message asking the submitter for what is missing. If you conclude anything should be asked, write the ask as your reply; never call `stay_silent` for that.',
   '',
   'Stay silent when:',
   '- the submitter already said what happened on this drive, before or after the route post;',
@@ -31,10 +31,10 @@ const STAY_SILENT_TOOL = {
   type: 'function',
   function: {
     name: 'stay_silent',
-    description: 'Post nothing because the ticket already says what happened on this drive, or nobody needs to ask.',
+    description: 'Post nothing, only because the ticket already says what happened on this drive or nobody needs to ask. Never call this when something should be asked: write the ask as plain text instead.',
     parameters: {
       type: 'object',
-      properties: { reason: { type: 'string', description: 'One short sentence on why no ask is needed.' } },
+      properties: { reason: { type: 'string', description: 'One short sentence on why no ask is needed, never what you would ask.' } },
       required: ['reason'],
     },
   },
@@ -56,7 +56,7 @@ export function sanitizeNudge(raw: string): { text: string } | { reason: string 
   return { text };
 }
 
-export async function decideRouteNudge(ticketContext: string): Promise<NudgeDecision> {
+export async function decideRouteNudge(ticketContext: string, recheckSilentReason?: string): Promise<NudgeDecision> {
   const { openaiEndpoint, openaiApiKey, openaiModel } = loadConfig();
   const messages: ChatMessage[] = [
     { role: 'system', content: SYSTEM_PROMPT },
@@ -65,6 +65,12 @@ export async function decideRouteNudge(ticketContext: string): Promise<NudgeDeci
       content: `<ticket>\n${ticketContext}\n</ticket>\n\nTask: write the ask for the submitter, or call stay_silent.`,
     },
   ];
+  if (recheckSilentReason !== undefined) {
+    messages.push({
+      role: 'user',
+      content: `You chose stay_silent with this reason: "${recheckSilentReason}". The route came with no description and the submitter has not said what happened. If that reason means anything should be asked, write the ask now. Call stay_silent again only if the ticket already says what happened on this drive or nobody needs to ask.`,
+    });
+  }
   const data = await complete(openaiEndpoint, openaiApiKey, openaiModel, messages, [STAY_SILENT_TOOL], {
     maxTokens: MAX_TOKENS,
     timeoutMs: TIMEOUT_MS,

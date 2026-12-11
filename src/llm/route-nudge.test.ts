@@ -29,6 +29,17 @@ describe('decideRouteNudge', () => {
     expect(await decideRouteNudge('ctx')).toEqual({ kind: 'silent', reason: 'they explained it above' });
   });
 
+  it('quotes the earlier silent reason back on a recheck', async () => {
+    let body = '';
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      body = init.body;
+      return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Did the wobble come back?' } }] }));
+    });
+    expect(await decideRouteNudge('ctx', 'I need to ask whether it came back')).toEqual({ kind: 'ask', text: 'Did the wobble come back?' });
+    const sent = JSON.parse(body).messages as Array<{ role: string; content: string }>;
+    expect(sent.at(-1)?.content).toContain('"I need to ask whether it came back"');
+  });
+
   it('treats stay_silent written as text as silence, arguments included', async () => {
     modelReturns('stop', { role: 'assistant', content: 'stay_silent()' });
     expect((await decideRouteNudge('ctx')).kind).toBe('silent');
