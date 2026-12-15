@@ -172,6 +172,18 @@ describe('observeReportMessage', () => {
     expect(recorded[0].reason).toContain('first silent: I need to ask about the wobble');
   });
 
+  it('says a bare route post had no note even when the submitter wrote elsewhere', async () => {
+    const t = makeThread();
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'they explained it earlier' })
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'still explained' });
+    t.post('42', 'braked hard again today');
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(decide.mock.calls[1][1]).toEqual({ reason: 'they explained it earlier', routeHadDescription: false });
+  });
+
   it('rechecks silence on a route with a short note too, saying it had one', async () => {
     const t = makeThread();
     decide

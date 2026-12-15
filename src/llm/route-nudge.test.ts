@@ -44,6 +44,19 @@ describe('decideRouteNudge', () => {
     expect(sent[1].content.match(/<\/earlier_reason>/g)).toHaveLength(1);
   });
 
+  it.each([
+    [false, 'came with no description'],
+    [true, 'came with only a short note'],
+  ])('tells the recheck whether the route post had a note (%s)', async (routeHadDescription, wording) => {
+    let body = '';
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      body = init.body;
+      return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Roughly when did it happen?' } }] }));
+    });
+    await decideRouteNudge('ctx', { reason: 'timing unknown', routeHadDescription });
+    expect(JSON.parse(body).messages[1].content).toContain(wording);
+  });
+
   it('treats stay_silent written as text as silence, arguments included', async () => {
     modelReturns('stop', { role: 'assistant', content: 'stay_silent()' });
     expect((await decideRouteNudge('ctx')).kind).toBe('silent');
@@ -80,8 +93,24 @@ describe('sanitizeNudge', () => {
     expect(sanitizeNudge('The route has no context, so the submitter needs to be asked when it happened.')).toEqual({ reason: 'talks about the ask instead of asking' });
   });
 
-  it('keeps an ask that quotes something the submitter said', () => {
-    const ask = 'Since "still no change" is all we have, roughly when in the drive did the speed limits change?';
+  it.each([
+    'Since "still no change" is all we have, roughly when in the drive did the speed limits change?',
+    'You mentioned "i had the feeling it changed the set speed", roughly when did that happen?',
+    'Roughly when did that happen? You wrote "i had the feeling it changed the set speed by a few kmh"',
+  ])('keeps an ask that quotes the submitter: %s', (ask) => expect(sanitizeNudge(ask)).toEqual({ text: ask }));
+
+  it('keeps quotes nested inside the quoted ask', () => {
+    expect(sanitizeNudge('Ask the submitter:\n\n"Roughly when did you see "unrecognized car" pop up on this drive?"')).toEqual({
+      text: 'Roughly when did you see "unrecognized car" pop up on this drive?',
+    });
+  });
+
+  it('extracts a short quoted ask after framing', () => {
+    expect(sanitizeNudge('Suggested message: "Did the wobble come back?"')).toEqual({ text: 'Did the wobble come back?' });
+  });
+
+  it('does not reject an ask that mentions asking', () => {
+    const ask = 'Quick thing I need to ask: roughly when in the drive did it brake hard?';
     expect(sanitizeNudge(ask)).toEqual({ text: ask });
   });
 

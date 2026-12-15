@@ -14,6 +14,7 @@ import {
   submitterText,
   type LaterMessage,
   type RouteSubmission,
+  detailWords,
 } from './route-details.js';
 import { buildTicketContext, type ContextMessage, type Speaker } from './ticket-context.js';
 
@@ -203,7 +204,7 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
   let firstSilentReason: string | null = null;
   if (decision.kind === 'silent' && !queuedWhileRunning.has(key)) {
     firstSilentReason = decision.reason;
-    const recheck = await decide({ reason: firstSilentReason, routeHadDescription: !empty });
+    const recheck = await decide({ reason: firstSilentReason, routeHadDescription: detailWords(submission.details) > 0 });
     if (recheck.kind === 'silent') decision = { kind: 'silent', reason: `${firstSilentReason} (rechecked: ${recheck.reason})` };
     else if (recheck.kind === 'error') decision = { kind: 'silent', reason: `${firstSilentReason} (recheck failed: ${recheck.reason})` };
     else decision = recheck;
@@ -223,7 +224,8 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
     text = nudgeText(submission.submitterId);
     reason = `${firstSilentReason ? `first silent: ${firstSilentReason}; ` : ''}model ${decision.kind}: ${decision.reason}${'text' in decision ? `; draft: ${decision.text}` : ''}`;
   } else {
-    await record(decision.kind, { text: 'text' in decision ? decision.text : null, reason: decision.reason });
+    const reason = firstSilentReason ? `first silent: ${firstSilentReason}; ${decision.reason}` : decision.reason;
+    await record(decision.kind, { text: 'text' in decision ? decision.text : null, reason });
     return false;
   }
 

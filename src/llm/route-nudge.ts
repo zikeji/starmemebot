@@ -42,16 +42,15 @@ const STAY_SILENT_TOOL = {
 
 export type NudgeDecision = { kind: 'silent'; reason: string } | { kind: 'ask'; text: string } | { kind: 'rejected'; text: string; reason: string };
 
-const QUOTED_ASK = /["“]([^"“”]{20,})["”]/g;
-const MIN_QUOTED_ASK_WORDS = 6;
-const META_COMMENTARY = /\b(?:the submitter|ask the submitter|(?:a|an|short) ask is needed|needs? to (?:be )?ask(?:ed)?|I (?:should|need to|will) ask)\b/i;
+const TRAILING_QUOTE = /^([\s\S]*?)["“]([\s\S]+)["”][^\p{L}\p{N}"“”]*$/u;
+const FRAMING = /\b(?:submitter|ask|asking|asked)\b|:\s*$/i;
+const META_COMMENTARY = /\b(?:the submitter|ask the submitter|(?:a|an|short) ask is needed|needs? to be asked)\b/i;
 
 function quotedAsk(raw: string): string {
-  const quotes = [...raw.matchAll(QUOTED_ASK)].map(([, inner]) => inner.trim());
-  const last = quotes.at(-1);
-  if (!last || (last.match(/[\p{L}\p{N}']+/gu) ?? []).length < MIN_QUOTED_ASK_WORDS) return raw;
-  const outside = raw.replace(QUOTED_ASK, ' ').trim();
-  return outside ? last : raw;
+  const match = TRAILING_QUOTE.exec(raw.trim());
+  if (!match) return raw;
+  const [, before, inner] = match;
+  return before.trim() && FRAMING.test(before) ? inner.trim() : raw;
 }
 
 export function sanitizeNudge(raw: string): { text: string } | { reason: string } {
