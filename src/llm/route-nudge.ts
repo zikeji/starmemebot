@@ -42,12 +42,25 @@ const STAY_SILENT_TOOL = {
 
 export type NudgeDecision = { kind: 'silent'; reason: string } | { kind: 'ask'; text: string } | { kind: 'rejected'; text: string; reason: string };
 
+const TRAILING_QUOTE = /^([\s\S]*(?:\n|:[ \t]*))["“]([^\n]+)["”][^\p{L}\p{N}"“”]*$/u;
+const FRAMING_LINE = /^(?:suggested |draft )?(?:message|ask|reply|question|nudge)\s*:\s*$/i;
+const META_COMMENTARY = /\b(?:the submitter|ask the submitter|(?:a|an|short) ask is needed|needs? to be asked)\b/i;
+
+function quotedAsk(raw: string): string {
+  const match = TRAILING_QUOTE.exec(raw.trim());
+  if (!match) return raw;
+  const [, before, inner] = match;
+  const lastLine = before.trim().split('\n').at(-1) ?? '';
+  return META_COMMENTARY.test(before) || FRAMING_LINE.test(lastLine) ? inner.trim() : raw;
+}
+
 export function sanitizeNudge(raw: string): { text: string } | { reason: string } {
-  const text = dropSilentLines(raw)
+  const text = quotedAsk(dropSilentLines(raw))
     .replace(/^\s*(?:@submitter|@P\d+)[\s:,;]*/i, '')
     .replace(/\s*—\s*/g, ', ')
     .trim();
   if (!text) return { reason: 'empty after cleanup' };
+  if (META_COMMENTARY.test(text)) return { reason: 'talks about the ask instead of asking' };
   if (/<@[!&]?\d+>|@everyone|@here|@submitter/i.test(text)) return { reason: 'contains a mention' };
   if (/@someone\b/i.test(text)) return { reason: 'contains a mention' };
   if (/https?:\/\/|\bwww\.|discord(?:app)?\.(?:gg|com\/invite)\//i.test(text)) return { reason: 'contains a link' };
@@ -58,22 +71,27 @@ export function sanitizeNudge(raw: string): { text: string } | { reason: string 
 
 const MAX_RECHECK_REASON_CHARS = 300;
 
-function recheckNote(reason: string): string {
+export interface SilentRecheck {
+  reason: string;
+  routeHadDescription: boolean;
+}
+
+function recheckNote({ reason, routeHadDescription }: SilentRecheck): string {
   const flat = reason.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_RECHECK_REASON_CHARS);
   return (
     `This is a second look. Last time you called stay_silent with this reason:\n<earlier_reason>${flat}</earlier_reason>\n` +
-    'The route post itself came with no description. If that reason means anything should be asked, write the ask. ' +
+    `${routeHadDescription ? 'The route post came with a note.' : 'The route post itself came with no description.'} If that reason means anything should be asked, write the ask. ` +
     'Call stay_silent again only if one of the stay-silent cases in your instructions applies.\n\n'
   );
 }
 
-export async function decideRouteNudge(ticketContext: string, recheckSilentReason?: string): Promise<NudgeDecision> {
+export async function decideRouteNudge(ticketContext: string, recheck?: SilentRecheck): Promise<NudgeDecision> {
   const { openaiEndpoint, openaiApiKey, openaiModel } = loadConfig();
   const messages: ChatMessage[] = [
     { role: 'system', content: SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `<ticket>\n${ticketContext}\n</ticket>\n\n${recheckSilentReason === undefined ? '' : recheckNote(recheckSilentReason)}Task: write the ask for the submitter, or call stay_silent.`,
+      content: `<ticket>\n${ticketContext}\n</ticket>\n\n${recheck === undefined ? '' : recheckNote(recheck)}Task: write the ask for the submitter, or call stay_silent.`,
     },
   ];
   const data = await complete(openaiEndpoint, openaiApiKey, openaiModel, messages, [STAY_SILENT_TOOL], {
