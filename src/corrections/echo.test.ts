@@ -12,6 +12,7 @@ describe('dropEchoedName', () => {
     ["('21 EV6): Yes, it works", "jaxon ('21 Ev6)", 'Yes, it works'],
     ["(C3X)'s logs go in connect", 'Alex (C3X)', "(C3X)'s logs go in connect"],
     ['() use stable', 'Alex ()', '() use stable'],
+    ['(C3X) Alex: use `stable`', '(C3X) Alex', 'use `stable`'],
     ['john doe (2023 Chevy Bolt EUV Premier): use `stable`', 'John Doe (2023 Chevy Bolt EUV Premier)', 'use `stable`'],
   ])('removes an echoed name from %j', (text, name, expected) => expect(dropEchoedName(text, name)).toBe(expected));
 

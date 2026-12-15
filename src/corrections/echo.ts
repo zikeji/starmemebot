@@ -14,12 +14,6 @@ function namePattern(name: string): string {
 export function dropEchoedName(text: string, displayName: string): string {
   const full = displayName.trim();
   const base = full.split('(')[0].trim();
-  const tag = /\([^)]*[\p{L}\p{N}][^)]*\)/u.exec(full)?.[0];
-  if (tag) {
-    const echoed = new RegExp(`^${namePattern(tag)}(?:\\s*[:;,]\\s*|\\s+)`, 'iu').exec(text);
-    const rest = echoed ? text.slice(echoed[0].length) : '';
-    if (rest) return rest;
-  }
   const candidates: Array<[string, RegExp]> = [[full, NAME_END]];
   if (base && base !== full) candidates.push([base, TAGGED_NAME_END]);
   for (const [name, ending] of candidates) {
@@ -29,6 +23,12 @@ export function dropEchoedName(text: string, displayName: string): string {
     if (!end) continue;
     const rest = text.slice(match[0].length + end[0].length).trimStart();
     return rest || text;
+  }
+  const tag = /\([^)]*[\p{L}\p{N}][^)]*\)/u.exec(full)?.[0];
+  if (tag) {
+    const echoed = new RegExp(`^${namePattern(tag)}(?:\\s*[:;,]\\s*|\\s+)`, 'iu').exec(text);
+    const rest = echoed ? text.slice(echoed[0].length) : '';
+    if (rest) return rest;
   }
   return text;
 }

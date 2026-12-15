@@ -46,7 +46,7 @@ describe('decideRouteNudge', () => {
 
   it.each([
     [false, 'came with no description'],
-    [true, 'came with only a short note'],
+    [true, 'came with a note.'],
   ])('tells the recheck whether the route post had a note (%s)', async (routeHadDescription, wording) => {
     let body = '';
     vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
@@ -107,6 +107,18 @@ describe('sanitizeNudge', () => {
 
   it('extracts a short quoted ask after framing', () => {
     expect(sanitizeNudge('Suggested message: "Did the wobble come back?"')).toEqual({ text: 'Did the wobble come back?' });
+  });
+
+  it.each([
+    'I have to ask: what did you mean by "it changed the set speed by a few kmh"?',
+    'Quick thing I need to ask: roughly when did it say "dashcam mode"?',
+    'When did the alert show: "unrecognized car on this drive"?',
+  ])('keeps an ask that ends with a quoted phrase: %s', (ask) => expect(sanitizeNudge(ask)).toEqual({ text: ask }));
+
+  it('takes the last quote when the commentary quotes the submitter first', () => {
+    expect(sanitizeNudge('The submitter only wrote "changed speed", so ask:\n\n“Roughly when in the drive did the set speed change?”')).toEqual({
+      text: 'Roughly when in the drive did the set speed change?',
+    });
   });
 
   it('does not reject an ask that mentions asking', () => {

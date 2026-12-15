@@ -216,6 +216,7 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
   if (decision.kind === 'ask') {
     outcome = 'posted';
     text = `<@${submission.submitterId}> ${decision.text}`;
+    if (firstSilentReason) reason = `first silent: ${firstSilentReason}`;
   } else if (decision.kind === 'silent') {
     await record('silent', { reason: decision.reason });
     return false;

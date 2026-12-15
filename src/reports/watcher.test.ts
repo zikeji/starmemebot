@@ -194,6 +194,7 @@ describe('observeReportMessage', () => {
     await settle();
     expect(decide.mock.calls[1][1]).toEqual({ reason: 'the timing still needs to be asked', routeHadDescription: true });
     expect(t.sent).toEqual(['<@42> Roughly when did the set speed change?']);
+    expect(recorded.map((r) => [r.outcome, r.reason])).toEqual([['posted', 'first silent: the timing still needs to be asked']]);
   });
 
   it('falls back to the fixed ask when the model fails on an empty route', async () => {
