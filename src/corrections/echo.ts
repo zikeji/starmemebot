@@ -14,6 +14,11 @@ function namePattern(name: string): string {
 export function dropEchoedName(text: string, displayName: string): string {
   const full = displayName.trim();
   const base = full.split('(')[0].trim();
+  const tag = /\([^)]*\)/.exec(full)?.[0];
+  if (tag && text.toLowerCase().startsWith(tag.toLowerCase())) {
+    const rest = text.slice(tag.length).replace(/^\s*[:;,]?\s*/, '');
+    if (rest) return rest;
+  }
   const candidates: Array<[string, RegExp]> = [[full, NAME_END]];
   if (base && base !== full) candidates.push([base, TAGGED_NAME_END]);
   for (const [name, ending] of candidates) {

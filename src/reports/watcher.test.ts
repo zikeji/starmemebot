@@ -11,7 +11,7 @@ vi.stubEnv('TRUSTED_ROLE_IDS', 'sage');
 const decide = vi.fn();
 const recorded: Array<{ outcome: string; reason: string | null }> = [];
 
-vi.mock('../llm/route-nudge.js', () => ({ decideRouteNudge: (ctx: string, recheck?: string) => decide(ctx, recheck) }));
+vi.mock('../llm/route-nudge.js', () => ({ decideRouteNudge: (ctx: string, recheck?: unknown) => decide(ctx, recheck) }));
 vi.mock('../llm/tools.js', () => ({ isDenylistedWithAncestors: async () => false }));
 vi.mock('../self-learning/store.js', () => ({
   appendEntry: async (entry: { outcome: string; reason: string | null }) => {
@@ -130,7 +130,7 @@ describe('observeReportMessage', () => {
     await vi.advanceTimersByTimeAsync(DELAY);
     await settle();
     expect(decide).toHaveBeenCalledTimes(2);
-    expect(decide.mock.calls[1][1]).toBe('I need to ask whether the wobble returned');
+    expect(decide.mock.calls[1][1]).toEqual({ reason: 'I need to ask whether the wobble returned', routeHadDescription: false });
     expect(t.sent).toEqual(['<@42> Did the wobble come back?']);
     expect(recorded.map((r) => r.outcome)).toEqual(['posted']);
   });
@@ -172,14 +172,16 @@ describe('observeReportMessage', () => {
     expect(recorded[0].reason).toContain('first silent: I need to ask about the wobble');
   });
 
-  it('does not recheck silence on a route that came with a description', async () => {
+  it('rechecks silence on a route with a short note too, saying it had one', async () => {
     const t = makeThread();
-    decide.mockResolvedValue({ kind: 'silent', reason: 'they explained it' });
-    await share(t, `${ROUTE} braked hard at the light about five minutes in`);
+    decide
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'the timing still needs to be asked' })
+      .mockResolvedValueOnce({ kind: 'ask', text: 'Roughly when did the set speed change?' });
+    await share(t, `${ROUTE} i had the feeling it changed the set speed`);
     await vi.advanceTimersByTimeAsync(DELAY);
     await settle();
-    expect(decide).toHaveBeenCalledTimes(1);
-    expect(recorded.map((r) => r.outcome)).toEqual(['silent']);
+    expect(decide.mock.calls[1][1]).toEqual({ reason: 'the timing still needs to be asked', routeHadDescription: true });
+    expect(t.sent).toEqual(['<@42> Roughly when did the set speed change?']);
   });
 
   it('falls back to the fixed ask when the model fails on an empty route', async () => {

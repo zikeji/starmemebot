@@ -8,6 +8,7 @@ describe('dropEchoedName', () => {
     ['bradley.exe: Unplug, wait 60s', "bradley.exe ('21 Mazda CX-30)", 'Unplug, wait 60s'],
     ['Swieder711: If it stays stuck', 'Swieder711', 'If it stays stuck'],
     ['Bob: use `stable`', 'Bob', 'use `stable`'],
+    ["('21 Ev6) Yes, connect.comma.ai works", "jaxon ('21 Ev6)", 'Yes, connect.comma.ai works'],
     ['john doe (2023 Chevy Bolt EUV Premier): use `stable`', 'John Doe (2023 Chevy Bolt EUV Premier)', 'use `stable`'],
   ])('removes an echoed name from %j', (text, name, expected) => expect(dropEchoedName(text, name)).toBe(expected));
 
