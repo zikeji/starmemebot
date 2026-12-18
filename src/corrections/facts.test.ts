@@ -36,5 +36,7 @@ describe('matchesCorrectionTrigger', () => {
     'I need to log in to galaxy again',
     'Happy May Day everyone',
     'https://github.com/NanoMetere/StarPilot',
+    'took another route home and it steered fine',
+    'on other routes it handles curves better',
   ])('ignores %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(false));
 });

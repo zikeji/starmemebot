@@ -191,6 +191,7 @@ export async function generateSpaceReply(
         round -= 1;
         continue;
       }
+      if (choice.finish_reason === 'length') throw new Error('Rebecca reply was cut off by the token cap');
       if (round > 0) log.info({ rounds: round + 1 }, 'LLM reply produced after tool use');
       return { kind: 'reply', text };
     }

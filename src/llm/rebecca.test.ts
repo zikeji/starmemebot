@@ -25,4 +25,12 @@ describe('generateSpaceReply', () => {
     expect(await generateSpaceReply('Zikeji: flash it')).toEqual({ kind: 'reply', text: 'Flashing it is, here are the steps.' });
     expect(budgets).toEqual([400, 800]);
   });
+
+  it('does not post a reply still cut off at the ceiling', async () => {
+    vi.stubGlobal('fetch', async (_url: string, init?: { body: string }) => {
+      if (!init?.body) return new Response('', { status: 404 });
+      return new Response(JSON.stringify({ choices: [{ finish_reason: 'length', message: { role: 'assistant', content: 'Z' } }] }));
+    });
+    await expect(generateSpaceReply('Zikeji: flash it')).rejects.toThrow('cut off');
+  });
 });
