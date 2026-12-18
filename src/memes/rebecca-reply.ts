@@ -44,8 +44,10 @@ const TRUSTED_HELPER_RULE =
 function trustedAuthorCheck(): (m: Message) => Promise<boolean> {
   const { trustedRoleIds } = loadConfig();
   const byAuthor = new Map<string, Promise<boolean>>();
+  if (trustedRoleIds.length === 0) return () => Promise.resolve(false);
   return (m) => {
-    if (m.member || !m.guild) return Promise.resolve(isTrusted(m, trustedRoleIds));
+    if (m.author.bot || !m.guild) return Promise.resolve(false);
+    if (m.member) return Promise.resolve(isTrusted(m, trustedRoleIds));
     let known = byAuthor.get(m.author.id);
     if (!known) {
       known = m.guild.members

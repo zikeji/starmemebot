@@ -25,6 +25,7 @@ describe('matchesCorrectionTrigger', () => {
     'github is down again, can I still install?',
     'how do I add a second route to my bug report?',
     'can I post another route in the ticket comments',
+    'submit a 2nd route?',
     'the Additional Report button rejected it',
   ])('queues %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(true));
 
@@ -38,5 +39,8 @@ describe('matchesCorrectionTrigger', () => {
     'https://github.com/NanoMetere/StarPilot',
     'took another route home and it steered fine',
     'on other routes it handles curves better',
+    "Drove more routes today, I'll report back if it happens again",
+    'my address is on another route',
+    'post-update it handles other routes fine',
   ])('ignores %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(false));
 });

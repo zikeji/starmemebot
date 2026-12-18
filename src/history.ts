@@ -3,22 +3,23 @@ import { isUserDenylisted } from './config.js';
 
 const HISTORY_LIMIT = 20;
 
-const TRUSTED_MARKER_TEXT = /\[\s*trusted\s+helper\s*\]/gi;
+const INVISIBLE = /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF]/g;
+const TRUSTED_MARKER_TEXT = /[[(]\s*trusted\s+helper\s*[\])]/gi;
 
-function unforgeable(text: string): string {
-  return text.replace(TRUSTED_MARKER_TEXT, '(trusted helper)');
+export function unforgeable(text: string): string {
+  return text.replace(INVISIBLE, '').replace(TRUSTED_MARKER_TEXT, '(unverified)');
 }
 
 export function formatMessageLine(m: Message): string {
-  const displayName = unforgeable(m.member?.displayName ?? m.author.username);
-  let line = `${displayName} (@${unforgeable(m.author.username)}, id: ${m.author.id}, mention: <@${m.author.id}>): ${unforgeable(m.content)}`;
+  const displayName = m.member?.displayName ?? m.author.username;
+  let line = `${displayName} (@${m.author.username}, id: ${m.author.id}, mention: <@${m.author.id}>): ${m.content}`;
   if (m.attachments.size > 0) {
     const attachments = [...m.attachments.values()]
       .map((a) => `[attachment: ${a.name} (${a.contentType ?? 'unknown'}, ${a.size} bytes)]`)
       .join(' ');
     line += ` ${attachments}`;
   }
-  return line;
+  return unforgeable(line);
 }
 
 export async function getHistoryContext(
