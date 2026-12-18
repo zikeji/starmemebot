@@ -15,12 +15,16 @@ export function formatMessageLine(m: Message): string {
   return line;
 }
 
-export async function getHistoryContext(channel: TextBasedChannel, tokenLimit = 1000): Promise<string> {
+export async function getHistoryContext(
+  channel: TextBasedChannel,
+  tokenLimit = 1000,
+  isTrusted: (m: Message) => boolean = () => false,
+): Promise<string> {
   const messages = await channel.messages.fetch({ limit: HISTORY_LIMIT });
   const lines = [...messages.values()]
     .reverse()
     .filter((m) => m.content.trim().length > 0 && !isUserDenylisted(m.author.id))
-    .map(formatMessageLine);
+    .map((m) => `${isTrusted(m) ? '[trusted helper] ' : ''}${formatMessageLine(m)}`);
 
   const maxChars = tokenLimit * 4;
   let context = lines.join('\n');

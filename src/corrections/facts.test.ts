@@ -23,6 +23,9 @@ describe('matchesCorrectionTrigger', () => {
     'is install.firestar.link the new one?',
     'I typed instal.firestar.link and nothing happened',
     'github is down again, can I still install?',
+    'how do I add a second route to my bug report?',
+    'can I post another route in the ticket comments',
+    'the Additional Report button rejected it',
   ])('queues %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(true));
 
   it.each([

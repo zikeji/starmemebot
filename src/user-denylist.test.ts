@@ -54,6 +54,13 @@ describe('history context', () => {
     expect(context).not.toContain(DENIED_ID);
     expect(context).not.toContain('owo');
   });
+
+  it('marks trusted authors when asked to', async () => {
+    vi.stubEnv('USER_DENYLIST', '');
+    const channel = makeChannel([makeMessage('2', '7', 'ok'), makeMessage('1', OTHER_ID, 'flash it')]);
+    const context = await getHistoryContext(channel, undefined, (m) => (m as { author: { id: string } }).author.id === OTHER_ID);
+    expect(context.split('\n')).toEqual([expect.stringMatching(/^\[trusted helper\] user-42 /), expect.stringMatching(/^user-7 /)]);
+  });
 });
 
 describe('message tools', () => {
