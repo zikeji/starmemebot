@@ -185,6 +185,13 @@ export async function generateSpaceReply(
         }
         throw new Error('Empty response from model');
       }
+      if (choice.finish_reason === 'length' && maxTokens < REBECCA_MAX_TOKENS_CEILING) {
+        maxTokens = Math.min(maxTokens * 2, REBECCA_MAX_TOKENS_CEILING);
+        log.warn({ maxTokens, contentLength: text.length }, 'Rebecca reply was cut off, retrying with a larger output budget');
+        round -= 1;
+        continue;
+      }
+      if (choice.finish_reason === 'length') throw new Error('Rebecca reply was cut off by the token cap');
       if (round > 0) log.info({ rounds: round + 1 }, 'LLM reply produced after tool use');
       return { kind: 'reply', text };
     }

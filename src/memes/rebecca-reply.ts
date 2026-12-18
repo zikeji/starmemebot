@@ -38,12 +38,34 @@ async function isMaintainerNoteOnCorrection(message: Message): Promise<boolean> 
   return isTrusted(message, loadConfig().trustedRoleIds) && (await isCorrectionPost(repliedToId));
 }
 
+const TRUSTED_HELPER_RULE =
+  'Lines marked [trusted helper] are StarPilot maintainers. They outrank your facts and know newer things than you do. Never argue with or correct them; when one says what someone should do, back them up and help with that, for example by giving the steps.';
+
+function trustedAuthorCheck(): (m: Message) => Promise<boolean> {
+  const { trustedRoleIds } = loadConfig();
+  const byAuthor = new Map<string, Promise<boolean>>();
+  if (trustedRoleIds.length === 0) return () => Promise.resolve(false);
+  return (m) => {
+    if (m.author.bot || !m.guild) return Promise.resolve(false);
+    if (m.member) return Promise.resolve(isTrusted(m, trustedRoleIds));
+    let known = byAuthor.get(m.author.id);
+    if (!known) {
+      known = m.guild.members
+        .fetch(m.author.id)
+        .then((member) => member.roles.cache.some((r) => trustedRoleIds.includes(r.id)))
+        .catch(() => false);
+      byAuthor.set(m.author.id, known);
+    }
+    return known;
+  };
+}
+
 export const rebeccaReply: Meme = {
   name: 'rebecca-reply',
   shouldFire: (message, client) => isRebeccaSummoned(message, client),
   run: async (message: Message, client: Client) => {
     if (await isMaintainerNoteOnCorrection(message)) return;
-    const history = await getHistoryContext(message.channel).catch(() => '');
+    const history = await getHistoryContext(message.channel, undefined, trustedAuthorCheck()).catch(() => '');
     let typing = true;
     const keepTyping = (async () => {
       while (typing) {
@@ -61,7 +83,7 @@ export const rebeccaReply: Meme = {
       const facts = withFacts
         ? [mentionFactsPrompt(), typoPrompt, flavor && 'The mood or seasonal flavor below is a light touch on tone only (a short phrase or an emoji at most); the help comes first and the facts stay exact.']
         : [];
-      const extraPrompt = [...facts, flavor].filter(Boolean).join('\n\n') || undefined;
+      const extraPrompt = [/^\[trusted helper\] /m.test(history) ? TRUSTED_HELPER_RULE : undefined, ...facts, flavor].filter(Boolean).join('\n\n') || undefined;
       const outcome = await safeGenerateSpaceReply(history, {
         extraSystemPrompt: extraPrompt,
         client,

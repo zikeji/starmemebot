@@ -1,6 +1,6 @@
 import { MessageFlags, type Client, type Message } from 'discord.js';
 import { isUserDenylisted, loadConfig } from '../config.js';
-import { formatMessageLine } from '../history.js';
+import { formatMessageLine, unforgeable } from '../history.js';
 import { generateCorrection, type CorrectionCandidate } from '../llm/corrections.js';
 import { createLogger } from '../logger.js';
 import { rollBehavior } from '../memes/moods.js';
@@ -151,7 +151,7 @@ async function fireCheck(check: FiredCheck): Promise<void> {
     return {
       previousCorrection: await previousCorrections.get(entry.authorId).catch(() => undefined),
       authorId: entry.authorId,
-      displayName: own[0]?.member?.displayName ?? own[0]?.author.username ?? entry.authorId,
+      displayName: unforgeable(own[0]?.member?.displayName ?? own[0]?.author.username ?? entry.authorId),
       messages: own.map((m) => m.content),
       installStringIssues: own.flatMap((m) => installStringIssues(m.content)),
     };
