@@ -11,7 +11,7 @@ vi.stubEnv('TRUSTED_ROLE_IDS', 'sage');
 const decide = vi.fn();
 const recorded: Array<{ outcome: string; reason: string | null }> = [];
 
-vi.mock('../llm/route-nudge.js', () => ({ decideRouteNudge: (ctx: string, recheck?: unknown) => decide(ctx, recheck) }));
+vi.mock('../llm/route-nudge.js', async (original) => ({ ...(await original<typeof import('../llm/route-nudge.js')>()), decideRouteNudge: (ctx: string, recheck?: unknown) => decide(ctx, recheck) }));
 vi.mock('../llm/tools.js', () => ({ isDenylistedWithAncestors: async () => false }));
 vi.mock('../self-learning/store.js', () => ({
   appendEntry: async (entry: { outcome: string; reason: string | null }) => {
@@ -138,25 +138,25 @@ describe('observeReportMessage', () => {
   it('stays silent on an empty route only when the recheck agrees, keeping both reasons', async () => {
     const t = makeThread();
     decide
-      .mockResolvedValueOnce({ kind: 'silent', reason: 'a helper asked for this exact route' })
-      .mockResolvedValueOnce({ kind: 'silent', reason: 'still a reference route' });
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'the timing needs to be asked' })
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'a helper asked for this exact route' });
     await share(t, ROUTE);
     await vi.advanceTimersByTimeAsync(DELAY);
     await settle();
     expect(t.sent).toEqual([]);
-    expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'a helper asked for this exact route (rechecked: still a reference route)' }]);
+    expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'the timing needs to be asked (rechecked: a helper asked for this exact route)' }]);
   });
 
   it('keeps the first silence when the recheck fails, instead of posting the fallback', async () => {
     const t = makeThread();
     decide
-      .mockResolvedValueOnce({ kind: 'silent', reason: 'a helper asked for this exact route' })
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'I should ask when it happened' })
       .mockRejectedValueOnce(new Error('API error 429'));
     await share(t, ROUTE);
     await vi.advanceTimersByTimeAsync(DELAY);
     await settle();
     expect(t.sent).toEqual([]);
-    expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'a helper asked for this exact route (recheck failed: API error 429)' }]);
+    expect(recorded).toMatchObject([{ outcome: 'silent', reason: 'I should ask when it happened (recheck failed: API error 429)' }]);
   });
 
   it('posts the fallback when the recheck tries to ask but its text is rejected, keeping the first reason', async () => {
@@ -172,16 +172,26 @@ describe('observeReportMessage', () => {
     expect(recorded[0].reason).toContain('first silent: I need to ask about the wobble');
   });
 
+  it('does not second-guess a silence whose reason asks for nothing', async () => {
+    const t = makeThread();
+    decide.mockResolvedValue({ kind: 'silent', reason: 'The submitter already pinpointed the issue on their retest route, segment 22.' });
+    await share(t, ROUTE);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    await settle();
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(recorded.map((r) => r.outcome)).toEqual(['silent']);
+  });
+
   it('says a bare route post had no note even when the submitter wrote elsewhere', async () => {
     const t = makeThread();
     decide
-      .mockResolvedValueOnce({ kind: 'silent', reason: 'they explained it earlier' })
+      .mockResolvedValueOnce({ kind: 'silent', reason: 'I should ask when it happened' })
       .mockResolvedValueOnce({ kind: 'silent', reason: 'still explained' });
     t.post('42', 'braked hard again today');
     await share(t, ROUTE);
     await vi.advanceTimersByTimeAsync(DELAY);
     await settle();
-    expect(decide.mock.calls[1][1]).toEqual({ reason: 'they explained it earlier', routeHadDescription: false });
+    expect(decide.mock.calls[1][1]).toEqual({ reason: 'I should ask when it happened', routeHadDescription: false });
   });
 
   it('rechecks silence on a route with a short note too, saying it had one', async () => {

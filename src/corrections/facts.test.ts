@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesCorrectionTrigger } from './facts.js';
+import { matchesCorrectionTrigger, matchesFactTopic } from './facts.js';
 
 describe('matchesCorrectionTrigger', () => {
   it.each([
@@ -27,6 +27,10 @@ describe('matchesCorrectionTrigger', () => {
     'can I post another route in the ticket comments',
     'submit a 2nd route?',
     'the Additional Report button rejected it',
+    'whats ZeroG',
+    'what is zero-g',
+    'How do you reset flm?',
+    'the app says Remote is unreachable',
   ])('queues %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(true));
 
   it.each([
@@ -42,5 +46,20 @@ describe('matchesCorrectionTrigger', () => {
     "Drove more routes today, I'll report back if it happens again",
     'my address is on another route',
     'post-update it handles other routes fine',
+    'which model is best for turns?',
+    'zero gauge wire is thick',
+    'feels like zero g on that hill',
+    'my tune is still untested',
   ])('ignores %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(false));
+});
+
+describe('matchesFactTopic', () => {
+  it.each(['which model should I use?', "what's the current stock op model", 'why does it stop so far from the lights', 'my update is stuck', 'what is zero g', 'why is my ticket purple', 'how do I install it'])(
+    'gives a mention about %s the facts',
+    (content) => expect(matchesFactTopic(content)).toBe(true),
+  );
+
+  it.each(['whatcha thinking bb', 'purple is my favorite color', 'any updates on your day?'])('leaves chatter alone: %s', (content) =>
+    expect(matchesFactTopic(content)).toBe(false),
+  );
 });

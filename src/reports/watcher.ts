@@ -1,6 +1,6 @@
 import { ChannelType, MessageFlags, type Client, type Guild, type Message, type ThreadChannel } from 'discord.js';
 import { isUserDenylisted, loadConfig } from '../config.js';
-import { decideRouteNudge, type NudgeDecision, type SilentRecheck } from '../llm/route-nudge.js';
+import { decideRouteNudge, silenceWantsAsk, type NudgeDecision, type SilentRecheck } from '../llm/route-nudge.js';
 import { isDenylistedWithAncestors } from '../llm/tools.js';
 import { createLogger } from '../logger.js';
 import { appendEntry, type RouteNudgeOutcome } from '../self-learning/store.js';
@@ -22,7 +22,7 @@ const log = createLogger('route-details');
 const NUDGE_DELAY_MS = 3 * 60 * 1000;
 const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const THREAD_FETCH_LIMIT = 40;
-const RECHECK_FETCH_LIMIT = 20;
+const RECHECK_FETCH_LIMIT = 100;
 const MAX_LOGGED_CHARS = 1000;
 const EARLIER_EXPLANATION_WINDOW_MS = 30 * 60 * 1000;
 
@@ -202,7 +202,7 @@ async function runNudge(key: string, first: PendingNudge, client: Client): Promi
   };
   let decision = await decide();
   let firstSilentReason: string | null = null;
-  if (decision.kind === 'silent' && !queuedWhileRunning.has(key)) {
+  if (decision.kind === 'silent' && silenceWantsAsk(decision.reason) && !queuedWhileRunning.has(key)) {
     firstSilentReason = decision.reason;
     const recheck = await decide({ reason: firstSilentReason, routeHadDescription: detailWords(submission.details) > 0 });
     if (recheck.kind === 'silent') decision = { kind: 'silent', reason: `${firstSilentReason} (rechecked: ${recheck.reason})` };
