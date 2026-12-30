@@ -99,12 +99,17 @@ describe('silenceWantsAsk', () => {
     'The submitter already answered when the lag occurs, but this newest route has not been addressed, so a retest question is needed.',
     'Submitter already described the behavior change; still needs to say when it drifts on this drive.',
     'Wait, I should ask: this is a new testing-build retest with no report of whether the issue persists.',
+    'The route has no details so I need to ask when it happened',
+    'Submitter did not say when and needs to be asked',
+    'Asking for the timing is warranted.',
     '(no reason given)',
   ])('rechecks: %s', (reason) => expect(silenceWantsAsk(reason)).toBe(true));
 
   it.each([
     'The submitter already pinpointed the issue on their retest route, segment 22 with a controls mismatch.',
     'The route post already states the disengage recurred and was bookmarked right after, so timing and what happened are covered.',
+    "They already explained it, so I don't need to ask anything.",
+    'It is already covered and does not need to be asked again.',
     'No ask needed, the submitter already described the surging behavior on this drive.',
     'The opening post already describes the wobble with timestamps, so no ask is needed for this route.',
     'The submitter already described the retest: mismatch at the end around 10:39, so nothing needs asking.',
@@ -155,6 +160,10 @@ describe('sanitizeNudge', () => {
     });
   });
 
+  it('keeps a nested quote that follows a colon', () => {
+    expect(sanitizeNudge('Ask the submitter:\n\n"Roughly when did it say: "dashcam mode"?"')).toEqual({ text: 'Roughly when did it say: "dashcam mode"?' });
+  });
+
   it('extracts a short quoted ask after framing', () => {
     expect(sanitizeNudge('Suggested message: "Did the wobble come back?"')).toEqual({ text: 'Did the wobble come back?' });
   });
@@ -163,6 +172,7 @@ describe('sanitizeNudge', () => {
     'I have to ask: what did you mean by "it changed the set speed by a few kmh"?',
     'Quick thing I need to ask: roughly when did it say "dashcam mode"?',
     'When did the alert show: "unrecognized car on this drive"?',
+    'Thanks for the retest! You wrote:\n"Why did it brake?"',
   ])('keeps an ask that ends with a quoted phrase: %s', (ask) => expect(sanitizeNudge(ask)).toEqual({ text: ask }));
 
   it('takes the last quote when the commentary quotes the submitter first', () => {

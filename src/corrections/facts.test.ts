@@ -27,9 +27,9 @@ describe('matchesCorrectionTrigger', () => {
     'can I post another route in the ticket comments',
     'submit a 2nd route?',
     'the Additional Report button rejected it',
-    'how do I install a ZeroG module?',
+    'whats ZeroG',
     'what is zero-g',
-    'How do you reset FLM?',
+    'How do you reset flm?',
     'the app says Remote is unreachable',
   ])('queues %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(true));
 
@@ -48,14 +48,18 @@ describe('matchesCorrectionTrigger', () => {
     'post-update it handles other routes fine',
     'which model is best for turns?',
     'zero gauge wire is thick',
+    'feels like zero g on that hill',
+    'my tune is still untested',
   ])('ignores %s', (content) => expect(matchesCorrectionTrigger(content)).toBe(false));
 });
 
 describe('matchesFactTopic', () => {
-  it.each(['which model should I use?', "what's the current stock op model", 'why does it stop so far from the lights', 'my update is stuck', 'how do I install it'])(
+  it.each(['which model should I use?', "what's the current stock op model", 'why does it stop so far from the lights', 'my update is stuck', 'what is zero g', 'why is my ticket purple', 'how do I install it'])(
     'gives a mention about %s the facts',
     (content) => expect(matchesFactTopic(content)).toBe(true),
   );
 
-  it('leaves chatter alone', () => expect(matchesFactTopic('whatcha thinking bb')).toBe(false));
+  it.each(['whatcha thinking bb', 'purple is my favorite color', 'any updates on your day?'])('leaves chatter alone: %s', (content) =>
+    expect(matchesFactTopic(content)).toBe(false),
+  );
 });

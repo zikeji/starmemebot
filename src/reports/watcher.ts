@@ -22,7 +22,7 @@ const log = createLogger('route-details');
 const NUDGE_DELAY_MS = 3 * 60 * 1000;
 const NUDGE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const THREAD_FETCH_LIMIT = 40;
-const RECHECK_FETCH_LIMIT = 20;
+const RECHECK_FETCH_LIMIT = 100;
 const MAX_LOGGED_CHARS = 1000;
 const EARLIER_EXPLANATION_WINDOW_MS = 30 * 60 * 1000;
 

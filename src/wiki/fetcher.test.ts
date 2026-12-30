@@ -11,18 +11,25 @@ const TREES: Record<string, Array<{ path: string; sha: string; type: string }>> 
     { path: 'docs/usage/zerog.md', sha: 'zerog', type: 'blob' },
     { path: 'README.md', sha: 'readme', type: 'blob' },
   ],
+  testing2: [{ path: 'docs/usage/new.md', sha: 'zerog', type: 'blob' }],
 };
 const BLOBS: Record<string, string> = { 'faq-main': '# FAQ', 'faq-testing': '# FAQ next', zerog: '# ZeroG\n\n## Install a module' };
 
 let dir: string;
 let testingRefStatus: number;
 let testingSha: string;
+let brokenPath: string | null;
+let requests: string[];
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wiki-'));
   testingRefStatus = 200;
   testingSha = 'testing1';
+  brokenPath = null;
+  requests = [];
   vi.stubGlobal('fetch', async (url: string) => {
+    requests.push(url);
+    if (brokenPath && url.includes(brokenPath)) return new Response('', { status: 403 });
     const ref = url.match(/heads\/(\w+)$/)?.[1];
     if (ref === 'testing' && testingRefStatus !== 200) return new Response('', { status: testingRefStatus });
     if (ref) return Response.json({ object: { sha: ref === 'main' ? 'main1' : testingSha } });
@@ -49,7 +56,6 @@ describe('fetchWikiPages', () => {
 
   it('refetches when only the testing docs moved', async () => {
     await fetchWikiPages('o/r', dir);
-    TREES.testing2 = [{ path: 'docs/usage/new.md', sha: 'zerog', type: 'blob' }];
     testingSha = 'testing2';
     expect((await fetchWikiPages('o/r', dir)).map((p) => p.path)).toEqual(['faq.md', 'usage/new.md']);
   });
@@ -57,5 +63,22 @@ describe('fetchWikiPages', () => {
   it('still serves the main wiki when the testing docs are unavailable', async () => {
     testingRefStatus = 404;
     expect((await fetchWikiPages('o/r', dir)).map((p) => p.path)).toEqual(['faq.md']);
+  });
+
+  it.each(['trees/testing1', 'blobs/zerog'])('serves the main wiki when %s fails, and picks the testing pages up next time', async (broken) => {
+    brokenPath = broken;
+    expect((await fetchWikiPages('o/r', dir)).map((p) => p.path)).toEqual(['faq.md']);
+    brokenPath = null;
+    expect((await fetchWikiPages('o/r', dir)).map((p) => p.path)).toEqual(['faq.md', 'usage/zerog.md']);
+  });
+
+  it('serves the cache without refetching pages, even while the testing docs are unavailable', async () => {
+    await fetchWikiPages('o/r', dir);
+    for (const status of [200, 503]) {
+      testingRefStatus = status;
+      requests = [];
+      expect((await fetchWikiPages('o/r', dir)).map((p) => p.path)).toEqual(['faq.md', 'usage/zerog.md']);
+      expect(requests.every((url) => url.includes('/refs/'))).toBe(true);
+    }
   });
 });

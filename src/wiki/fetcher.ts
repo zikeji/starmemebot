@@ -57,6 +57,22 @@ async function getBlob(repo: string, fileSha: string): Promise<string> {
   return Buffer.from(data.content, 'base64').toString('utf-8');
 }
 
+async function fetchTestingOnlyPages(repo: string, testingSha: string, mainPaths: Set<string>): Promise<WikiPage[]> {
+  const testingOnly = docsMarkdown(await getTree(repo, testingSha)).filter((f) => !mainPaths.has(f.path));
+  const pages: WikiPage[] = [];
+  for (const file of testingOnly) {
+    const content = await getBlob(repo, file.sha);
+    const relPath = file.path.slice(DOCS_SUBDIR.length + 1);
+    pages.push({
+      title: `${extractTitle(content, path.basename(relPath))} (testing branch only)`,
+      content,
+      path: relPath,
+      url: pageUrl(relPath, 'testing/'),
+    });
+  }
+  return pages;
+}
+
 export async function fetchWikiPages(
   repo: string,
   cacheDir: string,
@@ -80,7 +96,8 @@ export async function fetchWikiPages(
     cachedSha = (JSON.parse(fs.readFileSync(treeShaPath, 'utf-8')) as { sha: string }).sha;
   } catch {}
 
-  if (cachedSha === currentSha) {
+  const cacheHasTestingPages = !testingSha && cachedSha?.startsWith(`${mainSha}+`);
+  if (cachedSha === currentSha || cacheHasTestingPages) {
     try {
       const cached = JSON.parse(fs.readFileSync(pagesPath, 'utf-8')) as WikiPage[];
       if (cached.length > 0) {
@@ -105,20 +122,18 @@ export async function fetchWikiPages(
     });
   }
 
-  const testingOnly = testingSha ? docsMarkdown(await getTree(repo, testingSha)).filter((f) => !mainPaths.has(f.path)) : [];
-  for (const file of testingOnly) {
-    const content = await getBlob(repo, file.sha);
-    const relPath = file.path.slice(DOCS_SUBDIR.length + 1);
-    pages.push({
-      title: `${extractTitle(content, path.basename(relPath))} (testing branch only)`,
-      content,
-      path: relPath,
-      url: pageUrl(relPath, 'testing/'),
-    });
+  let indexedSha = mainSha;
+  if (testingSha) {
+    try {
+      pages.push(...(await fetchTestingOnlyPages(repo, testingSha, mainPaths)));
+      indexedSha = currentSha;
+    } catch (err) {
+      log.warn({ err }, 'Testing wiki fetch failed; indexing the main wiki only');
+    }
   }
 
-  fs.writeFileSync(treeShaPath, JSON.stringify({ sha: currentSha }), 'utf-8');
   fs.writeFileSync(pagesPath, JSON.stringify(pages), 'utf-8');
+  fs.writeFileSync(treeShaPath, JSON.stringify({ sha: indexedSha }), 'utf-8');
   log.info(`Wiki fetched from GitHub (${pages.length} pages)`);
 
   return pages;

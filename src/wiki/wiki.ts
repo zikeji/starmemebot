@@ -24,8 +24,10 @@ export function getWikiStatus() {
   return state;
 }
 
+const HEADING_ID = /\{[^}]*#([\w-]+)[^}]*\}\s*$/;
+
 export function slugify(heading: string): string {
-  const explicitId = /\{[^}]*#([\w-]+)[^}]*\}\s*$/.exec(heading)?.[1];
+  const explicitId = HEADING_ID.exec(heading)?.[1];
   if (explicitId) return explicitId;
   return heading
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -37,16 +39,19 @@ export function slugify(heading: string): string {
 }
 
 /** Split a page into heading-anchored sections (plus one whole-page doc as fallback). */
-function buildSections(page: { path: string; title: string; content: string; url: string }): WikiSection[] {
+export function buildSections(page: { path: string; title: string; content: string; url: string }): WikiSection[] {
   const out: WikiSection[] = [];
   const lines = page.content.split('\n');
   const headingRe = /^(#{2,6})\s+(.+?)\s*#*$/;
-  const slugCounts = new Map<string, number>();
+  const usedSlugs = new Set<string>();
   const uniqueSlug = (heading: string): string => {
-    const base = slugify(heading);
-    const n = slugCounts.get(base) ?? 0;
-    slugCounts.set(base, n + 1);
-    return n === 0 ? base : `${base}_${n}`;
+    let slug = slugify(heading);
+    while (usedSlugs.has(slug)) {
+      const numbered = /^(.*)_(\d+)$/.exec(slug);
+      slug = numbered ? `${numbered[1]}_${Number(numbered[2]) + 1}` : `${slug}_1`;
+    }
+    usedSlugs.add(slug);
+    return slug;
   };
   let current: WikiSection = { path: page.path, title: page.title, content: '', url: page.url };
   for (const line of lines) {
@@ -56,7 +61,7 @@ function buildSections(page: { path: string; title: string; content: string; url
       const slug = uniqueSlug(match[2]);
       current = {
         path: `${page.path}#${slug}`,
-        title: `${page.title} › ${match[2]}`,
+        title: `${page.title} › ${match[2].replace(HEADING_ID, '').trim()}`,
         content: '',
         url: `${page.url}#${slug}`,
       };

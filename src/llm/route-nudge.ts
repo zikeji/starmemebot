@@ -55,16 +55,17 @@ const ASK_SUBMITTER_TOOL = {
 
 export type NudgeDecision = { kind: 'silent'; reason: string } | { kind: 'ask'; text: string } | { kind: 'rejected'; text: string; reason: string };
 
-const TRAILING_QUOTE = /^([\s\S]*(?:\n|:[ \t]*))["“]([^\n]+)["”][^\p{L}\p{N}"“”]*$/u;
+const QUOTED_LINE = /^([\s\S]*\n)[ \t]*["“]([\s\S]+)["”][^\p{L}\p{N}"“”]*$/u;
+const QUOTE_AFTER_COLON = /^([\s\S]*?:[ \t]*)["“]([\s\S]+)["”][^\p{L}\p{N}"“”]*$/u;
 const FRAMING_END = /(?:^|[.!\n]\s*)(?:my |suggested |draft )?(?:message|ask|reply|question|nudge)\s*:\s*$/i;
-const OWN_PARAGRAPH_END = /[^?\s]\s*\n\s*$/;
+const STATEMENT_END = /[.!]\s*\n\s*$/;
 const META_COMMENTARY = /\b(?:the submitter|ask the submitter|(?:a|an|short) ask is needed|needs? to be asked)\b/i;
 
 function quotedAsk(raw: string): string {
-  const match = TRAILING_QUOTE.exec(raw.trim());
+  const match = QUOTED_LINE.exec(raw.trim()) ?? QUOTE_AFTER_COLON.exec(raw.trim());
   if (!match) return raw;
   const [, before, inner] = match;
-  const quotedParagraph = OWN_PARAGRAPH_END.test(before) && inner.includes('?');
+  const quotedParagraph = STATEMENT_END.test(before) && inner.includes('?');
   return META_COMMENTARY.test(before) || FRAMING_END.test(before) || quotedParagraph ? inner.trim() : raw;
 }
 
@@ -83,8 +84,10 @@ export function sanitizeNudge(raw: string): { text: string } | { reason: string 
   return { text };
 }
 
-const NEEDS_NO_ASK = /\b(?:no|nothing|not|never)\b[^.;,]{0,40}\b(?:ask(?:s|ed|ing)?|need(?:s|ed)?|questions?|clarif\w+)\b/gi;
-const WANTS_ASK = /\b(?:should|must|have to|need(?:s|ed)? to)\b.{0,20}\b(?:ask|be asked|say|clarify)\b|\b(?:ask|question|clarification)\b.{0,20}\b(?:needed|warranted)\b/i;
+const NEEDS_NO_ASK =
+  /\b(?:no|nothing|not|never|\w+n['’]t)(?:\s+(?!(?:so|but|and|yet|however)\b)[\w'’-]+){0,3}?\s+(?:ask(?:s|ed|ing)?|need(?:s|ed)?|questions?|clarif\w+)\b/gi;
+const WANTS_ASK =
+  /\b(?:should|must|have to|need(?:s|ed)? to)\b.{0,20}\b(?:ask|be asked|say|clarify)\b|\b(?:ask(?:ing)?|question|clarification)\b.{0,20}\b(?:needed|warranted)\b/i;
 
 export function silenceWantsAsk(reason: string): boolean {
   return reason.startsWith('(') || WANTS_ASK.test(reason.replace(NEEDS_NO_ASK, ' '));
