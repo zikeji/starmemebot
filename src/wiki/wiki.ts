@@ -24,11 +24,16 @@ export function getWikiStatus() {
   return state;
 }
 
-function slugify(heading: string): string {
+export function slugify(heading: string): string {
+  const explicitId = /\{[^}]*#([\w-]+)[^}]*\}\s*$/.exec(heading)?.[1];
+  if (explicitId) return explicitId;
   return heading
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .normalize('NFKD')
+    .replace(/[^\w\s-]/g, '')
+    .trim()
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/[-\s]+/g, '-');
 }
 
 /** Split a page into heading-anchored sections (plus one whole-page doc as fallback). */
@@ -41,7 +46,7 @@ function buildSections(page: { path: string; title: string; content: string; url
     const base = slugify(heading);
     const n = slugCounts.get(base) ?? 0;
     slugCounts.set(base, n + 1);
-    return n === 0 ? base : `${base}-${n}`;
+    return n === 0 ? base : `${base}_${n}`;
   };
   let current: WikiSection = { path: page.path, title: page.title, content: '', url: page.url };
   for (const line of lines) {

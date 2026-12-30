@@ -14,11 +14,11 @@ function extractTitle(content: string, filename: string): string {
   return filename.replace(/\.md$/, '').replace(/[-_]/g, ' ');
 }
 
-function pageUrl(relativePath: string): string {
+function pageUrl(relativePath: string, edition = ''): string {
   const withoutExt = relativePath.replace(/\.md$/, '');
   const cleaned = withoutExt.replace(/\/?index$/, '');
   const suffix = cleaned ? `${cleaned}/` : '';
-  return `https://wiki.firestar.link/${suffix}`;
+  return `https://wiki.firestar.link/${edition}${suffix}`;
 }
 
 async function getTreeSha(repo: string, branch: string): Promise<string> {
@@ -43,6 +43,10 @@ async function getTree(repo: string, treeSha: string) {
   return data.tree;
 }
 
+function docsMarkdown(items: Array<{ path: string; sha: string; type: string }>) {
+  return items.filter((f) => f.type === 'blob' && f.path.startsWith(DOCS_SUBDIR + '/') && f.path.endsWith('.md'));
+}
+
 async function getBlob(repo: string, fileSha: string): Promise<string> {
   const res = await fetch(`${GITHUB_API}/repos/${repo}/git/blobs/${fileSha}`, {
     headers: { 'User-Agent': 'starmemebot', Accept: 'application/vnd.github.v3+json' },
@@ -57,13 +61,19 @@ export async function fetchWikiPages(
   repo: string,
   cacheDir: string,
   branch: string = 'main',
+  testingBranch: string = 'testing',
 ): Promise<WikiPage[]> {
   fs.mkdirSync(cacheDir, { recursive: true });
 
   const treeShaPath = path.join(cacheDir, 'wiki-tree-sha.json');
   const pagesPath = path.join(cacheDir, 'wiki-pages.json');
 
-  const currentSha = await getTreeSha(repo, branch);
+  const mainSha = await getTreeSha(repo, branch);
+  const testingSha = await getTreeSha(repo, testingBranch).catch((err) => {
+    log.warn({ err }, 'Testing wiki unavailable; indexing the main wiki only');
+    return null;
+  });
+  const currentSha = testingSha ? `${mainSha}+${testingSha}` : mainSha;
 
   let cachedSha: string | undefined;
   try {
@@ -80,10 +90,8 @@ export async function fetchWikiPages(
     } catch {}
   }
 
-  const items = await getTree(repo, currentSha);
-  const mdFiles = items.filter(
-    (f) => f.type === 'blob' && f.path.startsWith(DOCS_SUBDIR + '/') && f.path.endsWith('.md'),
-  );
+  const mdFiles = docsMarkdown(await getTree(repo, mainSha));
+  const mainPaths = new Set(mdFiles.map((f) => f.path));
 
   const pages: WikiPage[] = [];
   for (const file of mdFiles) {
@@ -94,6 +102,18 @@ export async function fetchWikiPages(
       content,
       path: relPath,
       url: pageUrl(relPath),
+    });
+  }
+
+  const testingOnly = testingSha ? docsMarkdown(await getTree(repo, testingSha)).filter((f) => !mainPaths.has(f.path)) : [];
+  for (const file of testingOnly) {
+    const content = await getBlob(repo, file.sha);
+    const relPath = file.path.slice(DOCS_SUBDIR.length + 1);
+    pages.push({
+      title: `${extractTitle(content, path.basename(relPath))} (testing branch only)`,
+      content,
+      path: relPath,
+      url: pageUrl(relPath, 'testing/'),
     });
   }
 

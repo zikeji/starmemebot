@@ -1,5 +1,5 @@
 import type { Client, Message } from 'discord.js';
-import { matchesCorrectionTrigger, mentionFactsPrompt } from '../corrections/facts.js';
+import { matchesFactTopic, mentionFactsPrompt } from '../corrections/facts.js';
 import { installStringIssues } from '../corrections/install-string.js';
 import { isCorrectionPost, isTrusted, startCorrectionCooldown } from '../corrections/watcher.js';
 import { loadConfig } from '../config.js';
@@ -15,7 +15,7 @@ import type { Meme } from './types.js';
 const TYPING_INTERVAL_MS = 8_000;
 
 async function needsStarPilotFacts(message: Message): Promise<boolean> {
-  if (matchesCorrectionTrigger(message.content)) return true;
+  if (matchesFactTopic(message.content)) return true;
   const repliedToId = message.reference?.messageId;
   return repliedToId ? isCorrectionPost(repliedToId) : false;
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decideRouteNudge, sanitizeNudge } from './route-nudge.js';
+import { decideRouteNudge, sanitizeNudge, silenceWantsAsk } from './route-nudge.js';
 
 vi.stubEnv('DISCORD_TOKEN', 'test-token');
 vi.stubEnv('OPENAI_ENDPOINT', 'https://example.test');
@@ -22,6 +22,20 @@ describe('decideRouteNudge', () => {
   it('returns the ask body', async () => {
     modelReturns('stop', { role: 'assistant', content: 'Roughly when did it brake, and was there a car ahead? 🌠' });
     expect(await decideRouteNudge('ctx')).toEqual({ kind: 'ask', text: 'Roughly when did it brake, and was there a car ahead? 🌠' });
+  });
+
+  it('posts only the message argument of ask_submitter, whatever the model wrote beside it', async () => {
+    modelReturns('tool_calls', {
+      role: 'assistant',
+      content: 'The route post does not say when it happened.',
+      tool_calls: [{ id: 't1', type: 'function', function: { name: 'ask_submitter', arguments: '{"message":"Roughly when in the drive did it brake?"}' } }],
+    });
+    expect(await decideRouteNudge('ctx')).toEqual({ kind: 'ask', text: 'Roughly when in the drive did it brake?' });
+  });
+
+  it.each(['{"message":"  "}', '{}', '{not json'])('treats an ask_submitter call without a message as an error: %s', async (args) => {
+    modelReturns('tool_calls', { role: 'assistant', content: null, tool_calls: [{ id: 't1', type: 'function', function: { name: 'ask_submitter', arguments: args } }] });
+    await expect(decideRouteNudge('ctx')).rejects.toThrow('Route nudge came back');
   });
 
   it('keeps the reason when the model stays silent', async () => {
@@ -77,6 +91,30 @@ describe('decideRouteNudge', () => {
   });
 });
 
+describe('silenceWantsAsk', () => {
+  it.each([
+    "The submitter's route post gave no info, so I need to ask whether the wobble returned and roughly when in the drive.",
+    'The submitter only guessed a change might have occurred, so the timing and what the car actually did still need to be asked.',
+    'The submitter already said the issue returned, but never said when in the drive, so the timing ask is still needed.',
+    'The submitter already answered when the lag occurs, but this newest route has not been addressed, so a retest question is needed.',
+    'Submitter already described the behavior change; still needs to say when it drifts on this drive.',
+    'Wait, I should ask: this is a new testing-build retest with no report of whether the issue persists.',
+    '(no reason given)',
+  ])('rechecks: %s', (reason) => expect(silenceWantsAsk(reason)).toBe(true));
+
+  it.each([
+    'The submitter already pinpointed the issue on their retest route, segment 22 with a controls mismatch.',
+    'The route post already states the disengage recurred and was bookmarked right after, so timing and what happened are covered.',
+    'No ask needed, the submitter already described the surging behavior on this drive.',
+    'The opening post already describes the wobble with timestamps, so no ask is needed for this route.',
+    'The submitter already described the retest: mismatch at the end around 10:39, so nothing needs asking.',
+    'The retest response already says the wobble persists, so nothing more needs to be asked.',
+    'The ticket already describes the lag alerts in detail, so the routes need no further ask.',
+    'The route post 2 is not a new ask, it is a placeholder for details the submitter said they would follow up with.',
+    'The route post already says what was done and what happened, matching what the helper asked for.',
+  ])('accepts: %s', (reason) => expect(silenceWantsAsk(reason)).toBe(false));
+});
+
 describe('sanitizeNudge', () => {
   it.each([
     [
@@ -86,6 +124,18 @@ describe('sanitizeNudge', () => {
     [
       'The route came in with no context on when the braking shortfall happened. Ask the submitter:\n\n"Thanks for the route! Could you say roughly when in the drive the friction braking fell short, how fast you were going, and how close the car ahead was? 🙏"',
       'Thanks for the route! Could you say roughly when in the drive the friction braking fell short, how fast you were going, and how close the car ahead was? 🙏',
+    ],
+    [
+      'This route came with no context, and the thread does not say which testing build it is from.\n\n"Thanks for the new route! Could you say which testing build it is from, and roughly when the wobble happens?" 🙂',
+      'Thanks for the new route! Could you say which testing build it is from, and roughly when the wobble happens?',
+    ],
+    [
+      'The route came with new alerts but no timing or whether the startup procedure was done. My ask:\n\n"On the new drive, roughly when did the harness malfunction alerts pop up? Did the alert repeat, and did alpha long behave after?"',
+      'On the new drive, roughly when did the harness malfunction alerts pop up? Did the alert repeat, and did alpha long behave after?',
+    ],
+    [
+      'This is a fresh route on the newest testing build with no description at all. Ask: "Thanks for the new route! Did the harness malfunction alert come back on this drive?"',
+      'Thanks for the new route! Did the harness malfunction alert come back on this drive?',
     ],
   ])('posts only the quoted ask when the model explains itself first', (raw, ask) => expect(sanitizeNudge(raw)).toEqual({ text: ask }));
 
